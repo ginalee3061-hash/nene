@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KOTO · 轻盈语言练习</title>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/welcome.css" />
+  <link rel="stylesheet" href="./styles/scenario.css" />
+  <link rel="stylesheet" href="./styles/checkin.css" />
+  <link rel="stylesheet" href="./styles/vocab.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <header class="app-header">
+      <div class="brand-group">
+        <span class="brand-mark">KOTO</span>
+        <button class="lang-pill" id="lang-pill" title="切换语种">日本語</button>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" id="mute-btn" title="音效开关">🔊</button>
+      </div>
+    </header>
+
+    <main class="app-main" id="app-main"></main>
+
+    <nav class="tab-bar">
+      <button class="tab-item active" data-tab="today">今日</button>
+      <button class="tab-item" data-tab="scenario">情景</button>
+      <button class="tab-item" data-tab="vocab">词汇</button>
+      <button class="tab-item" data-tab="checkin">打卡</button>
+    </nav>
+
+    <div class="wl-overlay hidden" id="wl-overlay"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
