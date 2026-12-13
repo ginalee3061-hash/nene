@@ -136,7 +136,10 @@ function renderHome(main, showToast) {
 
   main.innerHTML = `
     <div class="sc-home-wrap">
-      <h1 class="sc-heading">Scenario.</h1>
+      <div class="sc-header-block">
+        <span class="sc-kicker">FIELD DIALOGUE ARCHIVE</span>
+        <h1 class="sc-heading">Scenario.</h1>
+      </div>
       <div class="sc-search-bar">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BFC7AC" stroke-width="2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.35-4.35"></path>
@@ -162,7 +165,7 @@ function renderHome(main, showToast) {
       ` : ''}
 
       <div class="sc-png-folder-wrap ${isExp ? 'is-expanded' : ''} ${isLong ? 'longpress-mode' : ''}" id="sc-folder-card">
-        <div class="sc-folder-tab"></div>
+        <div class="sc-folder-tab"><span>INDEX · 01</span></div>
 
         <div class="sc-expand-bar">
           <span style="font-family:var(--font-mono);font-size:10px;color:${isLong ? 'rgba(255,255,255,0.6)' : '#8D8378'};margin-right:auto;">
@@ -183,7 +186,7 @@ function renderHome(main, showToast) {
               <div class="sc-swipe-wrap ${dimmed ? 'dimmed' : ''}" data-swipe-cat="${cat.id}">
                 <button class="sc-swipe-edit" data-edit-cat-title="${cat.id}" title="编辑题目">✎</button>
                 <button class="sc-swipe-del" data-del-cat="${cat.id}" title="删除类别">
-                  <img src="./assets/delete_icon.png" alt="删除" />
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
                 </button>
                 <div class="sc-swipe-foreground ${swipedLeft ? 'swiped' : ''} ${swipedRight ? 'swiped-right' : ''}" data-fg-cat="${cat.id}">
                   <button class="sc-png-cat-row" data-cat-id="${cat.id}">
@@ -217,12 +220,11 @@ function renderHome(main, showToast) {
           `}
         </div>
 
-        <div class="sc-png-bottom-wave">
-          <img src="./assets/对话文件夹背景按钮下方.png" alt="" />
+        <div class="sc-folder-clasp-bar">
+          <button class="sc-png-edit-btn" id="sc-open-edit-btn" title="管理场景文件夹">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
         </div>
-        <button class="sc-png-edit-btn" id="sc-open-edit-btn" title="管理场景文件夹">
-          <img src="./assets/对话文件夹按钮.png" alt="编辑场景" />
-        </button>
       </div>
 
       ${scState.noteModal ? renderNoteModal() : ''}
@@ -239,17 +241,15 @@ function renderHorizontalDialogues(cat) {
         <div class="sc-dlg-mini-card ${scState.cardJiggleMode ? 'jiggle' : ''}" style="--idx:${idx};" data-mini-dlg="${dlg.id}" data-mini-cat="${cat.id}">
           <div class="sc-dlg-tape"></div>
           ${scState.cardJiggleMode ? `
-            <button class="sc-dlg-mini-del" data-del-dlg="${dlg.id}" data-del-dlg-cat="${cat.id}" title="删除对话">
-              <img src="./assets/delete_icon.png" alt="删除" />
-            </button>
+            <button class="sc-dlg-mini-del" data-del-dlg="${dlg.id}" data-del-dlg-cat="${cat.id}" title="删除对话">✕</button>
           ` : ''}
           <div class="sc-dlg-tri-row">
-            <img class="sc-dlg-tri-icon" src="./assets/三角形.png" alt="" />
+            <span class="sc-dlg-role-tag">A</span>
             <span>${escapeHtml(truncate(dlg.partnerText, 44))}</span>
           </div>
-          <div class="sc-dlg-tri-row" style="margin-bottom:0;justify-content:space-between;color:#8D866E;">
+          <div class="sc-dlg-tri-row sc-dlg-reply-row">
             <span>${escapeHtml(truncate(dlg.userReply, 40))}</span>
-            <img class="sc-dlg-tri-icon" src="./assets/三角形.png" style="transform:rotate(180deg);" alt="" />
+            <span class="sc-dlg-role-tag is-you">YOU</span>
           </div>
         </div>
       `).join('')}
