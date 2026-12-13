@@ -448,7 +448,7 @@
   position: relative;
   min-height: 100%;
   background:
-    radial-gradient(circle at 50% 44%, rgba(255, 210, 150, 0.14) 0%, rgba(16, 9, 5, 0.65) 75%),
+    radial-gradient(circle at 50% 44%, rgba(255, 224, 158, 0.24) 0%, rgba(16, 9, 5, 0.74) 75%),
     url('../assets/柜子.jpg') 18% 36% / 225% no-repeat;
   display: flex;
   flex-direction: column;
@@ -456,19 +456,97 @@
   justify-content: center;
   padding: 24px 20px 96px;
   overflow: hidden;
-  perspective: 900px;
+  perspective: 1000px;
+}
+
+.vb-gift-burst {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 340px;
+  height: 340px;
+  transform: translate(-50%, -50%) scale(0.25);
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 232, 168, 0.38) 0deg 18deg,
+    transparent 18deg 45deg,
+    rgba(255, 232, 168, 0.28) 45deg 63deg,
+    transparent 63deg 90deg,
+    rgba(255, 232, 168, 0.38) 90deg 108deg,
+    transparent 108deg 135deg,
+    rgba(255, 232, 168, 0.28) 135deg 153deg,
+    transparent 153deg 180deg,
+    rgba(255, 232, 168, 0.38) 180deg 198deg,
+    transparent 198deg 225deg,
+    rgba(255, 232, 168, 0.28) 225deg 243deg,
+    transparent 243deg 270deg,
+    rgba(255, 232, 168, 0.38) 270deg 288deg,
+    transparent 288deg 315deg,
+    rgba(255, 232, 168, 0.28) 315deg 333deg,
+    transparent 333deg 360deg
+  );
+  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 0%, transparent 70%);
+  mask-image: radial-gradient(circle, rgba(0,0,0,0.9) 0%, transparent 70%);
+  pointer-events: none;
+  animation: giftBurstSpin 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes giftBurstSpin {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(0deg); }
+  28% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.18) rotate(35deg); }
+  75% { opacity: 0.6; transform: translate(-50%, -50%) scale(0.95) rotate(68deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(95deg); }
+}
+
+.vb-gift-halo {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 234, 174, 0.72);
+  box-shadow: 0 0 42px rgba(255, 214, 128, 0.55), inset 0 0 28px rgba(255, 232, 175, 0.35);
+  transform: translate(-50%, -50%) scale(0.3);
+  pointer-events: none;
+  animation: giftHaloExpand 1.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes giftHaloExpand {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.75); }
 }
 
 .vb-placing-obj {
-  width: 170px;
-  animation: flyIntoCabinet 1.05s cubic-bezier(0.22, 1.18, 0.36, 1) forwards;
-  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.7));
+  position: relative;
+  z-index: 3;
+  animation: giftBirthShrink 2.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  filter: drop-shadow(0 0 28px rgba(255, 224, 148, 0.55)) drop-shadow(0 20px 30px rgba(0, 0, 0, 0.72));
 }
 
-@keyframes flyIntoCabinet {
-  0% { opacity: 0; transform: translateZ(220px) translateY(-48px) rotateY(-28deg) scale(1.22); }
-  70% { opacity: 1; transform: translateZ(0px) translateY(4px) rotateY(4deg) scale(0.97); }
-  100% { opacity: 1; transform: translateZ(0px) translateY(0) rotateY(0deg) scale(1); }
+@keyframes giftBirthShrink {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.45) rotateY(-18deg);
+    filter: brightness(1.45) drop-shadow(0 0 40px rgba(255, 235, 175, 0.85));
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.42) rotateY(6deg);
+    filter: brightness(1.18) drop-shadow(0 0 34px rgba(255, 224, 148, 0.7));
+  }
+  52% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.3) rotateY(0deg);
+    filter: brightness(1.06) drop-shadow(0 0 22px rgba(255, 224, 148, 0.48));
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(4px) scale(0.56) rotateY(0deg);
+    filter: brightness(1) drop-shadow(0 12px 22px rgba(0, 0, 0, 0.65));
+  }
 }
 
 /* === RECALL MODE: 红色窗帘.jpg + 3D PILLAR & COLLECTIBLE === */
@@ -920,16 +998,37 @@
 }
 .vb-reel-obj {
   width: 210px;
+  opacity: 0;
+  transform: translateY(28px) scale(0.8) rotateY(-18deg);
   filter: drop-shadow(0 20px 30px rgba(0, 0, 0, 0.68));
-  animation: reelFloat 3.4s ease-in-out infinite;
+  transition:
+    opacity 0.56s ease-in-out,
+    transform 0.68s cubic-bezier(0.42, 0, 0.2, 1);
+}
+.vb-reel-slide.is-active .vb-reel-obj {
+  opacity: 1;
+  transform: translateY(0) scale(1) rotateY(0deg);
+  animation: reelFloat 3.6s ease-in-out 0.68s infinite;
 }
 @keyframes reelFloat {
-  0%, 100% { transform: translateY(0) rotateY(-6deg); }
-  50% { transform: translateY(-8px) rotateY(6deg); }
+  0%, 100% { transform: translateY(0) rotateY(-5deg); }
+  50% { transform: translateY(-8px) rotateY(5deg); }
 }
 .vb-reel-meta {
   max-width: 82%;
 }
+.vb-reel-meta > * {
+  opacity: 0;
+  transform: translate3d(-16px, 14px, 0);
+  transition:
+    opacity 0.5s ease-in-out,
+    transform 0.56s cubic-bezier(0.42, 0, 0.2, 1);
+}
+.vb-reel-slide.is-active .vb-reel-meta > *:nth-child(1) { opacity: 1; transform: translate3d(0, 0, 0); transition-delay: 0.08s; }
+.vb-reel-slide.is-active .vb-reel-meta > *:nth-child(2) { opacity: 1; transform: translate3d(0, 0, 0); transition-delay: 0.16s; }
+.vb-reel-slide.is-active .vb-reel-meta > *:nth-child(3) { opacity: 1; transform: translate3d(0, 0, 0); transition-delay: 0.24s; }
+.vb-reel-slide.is-active .vb-reel-meta > *:nth-child(4) { opacity: 1; transform: translate3d(0, 0, 0); transition-delay: 0.32s; }
+
 .vb-reel-rail {
   position: absolute;
   right: 16px;
@@ -938,6 +1037,13 @@
   flex-direction: column;
   gap: 12px;
   z-index: 10;
+  opacity: 0;
+  transform: translateX(18px);
+  transition: opacity 0.48s ease-in-out 0.18s, transform 0.52s cubic-bezier(0.42, 0, 0.2, 1) 0.18s;
+}
+.vb-reel-slide.is-active .vb-reel-rail {
+  opacity: 1;
+  transform: translateX(0);
 }
 .vb-rail-btn {
   width: 44px;
@@ -1436,4 +1542,78 @@
   background: linear-gradient(125deg, rgba(255, 255, 255, 0.28) 0%, transparent 42%, rgba(255, 255, 255, 0.08) 100%);
   pointer-events: none;
   z-index: 5;
+}
+
+/* === DISTINCT TEMPLATE-SPECIFIC ASSEMBLY ANIMATIONS === */
+/* Template 1: Vermilion Letterpress (vertical sweep bg + letterpress text rise) */
+.vb-gen-stage.tpl-vermilion .vb-artboard-bg {
+  clip-path: inset(0 0 100% 0);
+  transform: scale(1);
+  transition: opacity 0.65s ease, clip-path 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vb-gen-stage.tpl-vermilion.phase-2 .vb-artboard-bg,
+.vb-gen-stage.tpl-vermilion.phase-3 .vb-artboard-bg,
+.vb-gen-stage.tpl-vermilion.phase-4 .vb-artboard-bg,
+.vb-gen-stage.tpl-vermilion.phase-5 .vb-artboard-bg {
+  clip-path: inset(0 0 0% 0);
+}
+.vb-gen-stage.tpl-vermilion .vb-art-main-term {
+  animation: letterpressRise 0.66s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes letterpressRise {
+  0% { opacity: 0; transform: translateY(26px) scale(0.95); letter-spacing: 0.18em; }
+  100% { opacity: 1; transform: translateY(0) scale(1); letter-spacing: 0.04em; }
+}
+
+/* Template 2: Olive Gold Frame (oval asset focuses first, then gold border & text converge) */
+.vb-gen-stage.tpl-olive .vb-art-oval-img,
+.vb-gen-stage.tpl-olive .vb-art-crest {
+  animation: oliveFocusIn 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes oliveFocusIn {
+  0% { opacity: 0; transform: scale(0.56); filter: blur(6px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+.vb-gen-stage.tpl-olive .vb-artboard-bg {
+  transform: scale(1.08);
+  transition: opacity 0.68s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vb-gen-stage.tpl-olive.phase-2 .vb-artboard-bg,
+.vb-gen-stage.tpl-olive.phase-3 .vb-artboard-bg,
+.vb-gen-stage.tpl-olive.phase-4 .vb-artboard-bg,
+.vb-gen-stage.tpl-olive.phase-5 .vb-artboard-bg {
+  transform: scale(1);
+}
+.vb-art-crest {
+  width: 68px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(32, 29, 20, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  margin-bottom: 10px;
+  opacity: 0;
+}
+
+/* Template 3: Cream Kinetic Poster (tilted kinetic snap-in + expanding cream sheet) */
+.vb-gen-stage.tpl-cream .vb-art-main-term {
+  animation: creamKineticSnap 0.68s cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
+}
+@keyframes creamKineticSnap {
+  0% { opacity: 0; transform: scale(1.2) rotate(3deg) translateY(-16px); }
+  100% { opacity: 1; transform: scale(1) rotate(-6deg) translateY(0); }
+}
+.vb-gen-stage.tpl-cream .vb-artboard-bg {
+  transform: scale(0.76) rotate(2deg);
+  transition: opacity 0.62s ease, transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vb-gen-stage.tpl-cream.phase-2 .vb-artboard-bg,
+.vb-gen-stage.tpl-cream.phase-3 .vb-artboard-bg,
+.vb-gen-stage.tpl-cream.phase-4 .vb-artboard-bg,
+.vb-gen-stage.tpl-cream.phase-5 .vb-artboard-bg {
+  transform: scale(1) rotate(0deg);
 }
