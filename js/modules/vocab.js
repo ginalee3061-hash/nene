@@ -18,7 +18,11 @@ let vbState = {
   draftTerm: '',
   draftMeaning: '',
   draftExample: '',
-  draftImage: ''
+  draftImage: '',
+  activeBoxIndex: 0,
+  drawnItemId: null,
+  newBoxModalOpen: false,
+  wheelOffset: 0
 };
 
 let placingTimer = null;
@@ -313,23 +317,94 @@ function mountThreeScene(container, setupFn) {
   return cleanup;
 }
 
-/* === 1. CABINET WALL VIEW (柜子.jpg) === */
+/* === 1. 3D SPECIMEN ARCHIVE BOX + RIGHT ROLLER WHEEL === */
 function renderCabinet(main, showToast, onJumpScenario) {
-  const slots = Array.from({ length: 9 }, (_, i) => state.vocabItems[i] || null);
+  const boxes = Array.isArray(state.vocabBoxes) && state.vocabBoxes.length
+    ? state.vocabBoxes
+    : ['All', 'Phrases', 'Words'];
+  if (vbState.activeBoxIndex >= boxes.length) vbState.activeBoxIndex = 0;
+  const activeBox = boxes[vbState.activeBoxIndex] || 'All';
+
+  const boxItems = activeBox === 'All'
+    ? state.vocabItems
+    : state.vocabItems.filter(it => (it.category || 'Words') === activeBox);
+  const displayItems = boxItems.slice(0, 9);
+
   const peekItem = vbState.peekIndex !== null ? state.vocabItems[vbState.peekIndex] : null;
+  const drawnItem = vbState.drawnItemId
+    ? state.vocabItems.find(it => it.id === vbState.drawnItemId) || null
+    : null;
+
+  const totalSlots = displayItems.length;
+  const cardMarkup = displayItems.map((item, i) => {
+    const globalIdx = state.vocabItems.findIndex(v => v.id === item.id);
+    const mid = (totalSlots - 1) / 2;
+    const offset = i - mid;
+    const slotX = Math.round(offset * 15);
+    const slotZ = Math.round(52 - i * 15);
+    const slotY = Math.round(-i * 3);
+    const slotRy = (offset * -2.2).toFixed(1);
+    const slotRz = (offset * 1.4).toFixed(1);
+    return `
+      <div class="vb-box-card-slot" data-box-item-idx="${globalIdx}" data-slot-order="${i}"
+           style="--slot-x:${slotX}px;--slot-y:${slotY}px;--slot-z:${slotZ}px;--slot-ry:${slotRy}deg;--slot-rz:${slotRz}deg;z-index:${20 - i};">
+        ${renderTraceMarksHtml(item.reviewCount)}
+        ${renderCollectibleMarkup(item, { mode: 'cabinet' })}
+      </div>
+    `;
+  }).join('');
 
   main.innerHTML = `
     <div class="vb-cabinet-stage">
-      <span class="vb-cabinet-sign-text">Nene · 收藏柜</span>
-
-      <div class="vb-cabinet-grid">
-        ${slots.map((item, idx) => `
-          <div class="vb-niche" data-niche-idx="${idx}">
-            ${item ? `${renderTraceMarksHtml(item.reviewCount)}<div class="vb-niche-item-wrap">${renderCollectibleMarkup(item, { mode: 'placing' })}</div>` : ''}
-            <span class="vb-niche-num">${String(idx + 1).padStart(2, '0')}</span>
-          </div>
-        `).join('')}
+      <div class="vb-box-topbar">
+        <div class="vb-box-meta-row">
+          <span>BOX ${String(vbState.activeBoxIndex + 1).padStart(2, '0')} / ${String(boxes.length).padStart(2, '0')} · ${boxItems.length} SPECIMENS</span>
+          <span>右滑新建盒子 →</span>
+        </div>
+        <div class="vb-box-pills" id="vb-box-pills">
+          ${boxes.map((name, bIdx) => `
+            <button class="vb-box-pill ${bIdx === vbState.activeBoxIndex ? 'is-active' : ''}" data-box-pill="${bIdx}">
+              ${escapeHtml(name)}
+            </button>
+          `).join('')}
+          <button class="vb-box-pill is-add" id="vb-pill-add-box">+ 新盒子</button>
+        </div>
       </div>
+
+      <div class="vb-box-arena">
+        <div class="vb-3d-box-stage" id="vb-3d-box-stage">
+          <div class="vb-swipe-add-ghost" id="vb-swipe-add-ghost">
+            <span style="font-size:18px;">+</span>
+            <span>新分类盒</span>
+          </div>
+
+          <div class="vb-3d-box-chassis" id="vb-3d-box-chassis">
+            <div class="vb-box-wall vb-box-back"></div>
+            <div class="vb-box-wall vb-box-floor"></div>
+            <div class="vb-box-wall vb-box-left"></div>
+            <div class="vb-box-wall vb-box-right"></div>
+
+            <div class="vb-box-card-rack">
+              ${totalSlots ? cardMarkup : `<div class="vb-box-empty">当前盒子暂无标本<br/>点右下角红钮添加</div>`}
+            </div>
+
+            <div class="vb-box-wall vb-box-front">
+              <div class="vb-box-brass-plate">${escapeHtml(activeBox)}</div>
+              <div class="vb-box-plate-sub">NENE SPECIMEN ARCHIVE</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="vb-roller-dock">
+          <div class="vb-roller-housing" id="vb-roller-housing" title="上下拨动或轻点滚轮随机抽卡">
+            <div class="vb-roller-pointer"></div>
+            <div class="vb-roller-drum" id="vb-roller-drum" style="--wheel-offset:${vbState.wheelOffset}px;"></div>
+          </div>
+          <span class="vb-roller-label">SPIN · 抽卡</span>
+        </div>
+      </div>
+
+      <div class="vb-box-footer-cue">拖拽 3D 盒子 · 左滑切换 · 右滑新建 · 拨动右侧滚轮抽卡</div>
 
       ${vbState.menuOpen ? `<div class="vb-fab-backdrop" id="vb-fab-backdrop"></div>` : ''}
 
@@ -351,23 +426,264 @@ function renderCabinet(main, showToast, onJumpScenario) {
         <button class="vb-fab-main" id="vb-fab-main" aria-label="添加或复习词汇">+</button>
       </div>
 
+      ${drawnItem ? `
+        <div class="vb-drawn-backdrop" id="vb-drawn-backdrop">
+          <div class="vb-drawn-card" id="vb-drawn-card">
+            <span style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.16em;color:#F3DF89;">
+              RANDOM DRAW · ${escapeHtml(activeBox.toUpperCase())}
+            </span>
+            ${renderCollectibleMarkup(drawnItem, { mode: 'large' })}
+            <div style="text-align:center;">
+              <div style="font-family:var(--font-serif);font-size:21px;color:#FFFDF8;">${escapeHtml(drawnItem.term)}</div>
+              <div style="font-size:13.5px;color:#F3DF89;margin-top:3px;">${escapeHtml(drawnItem.meaning)}</div>
+            </div>
+            <div class="vb-drawn-actions">
+              <button class="vb-studio-back" id="vb-drawn-speak">▶ 朗读</button>
+              <button class="vb-studio-back" id="vb-drawn-peek">窥 详情</button>
+              <button class="vb-confirm-btn" id="vb-drawn-close" style="margin-top:0;height:36px;padding:0 16px;font-size:12.5px;">放回盒中</button>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      ${vbState.newBoxModalOpen ? `
+        <div class="vb-drawn-backdrop" id="vb-newbox-backdrop">
+          <div class="vb-newbox-card" id="vb-newbox-card">
+            <div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.14em;color:#F3DF89;margin-bottom:6px;">NEW ARCHIVE BOX</div>
+            <div style="font-size:17px;font-weight:600;margin-bottom:12px;">新建分类盒子</div>
+            <input class="vb-form-input" id="vb-newbox-input" type="text" placeholder="例如：Travel、Café、日常动词…" maxlength="18" />
+            <div style="display:flex;gap:8px;margin-top:14px;">
+              <button class="vb-studio-back" id="vb-newbox-cancel" style="flex:1;">取消</button>
+              <button class="vb-confirm-btn" id="vb-newbox-confirm" style="flex:1.4;margin-top:0;">创建盒子</button>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
       ${peekItem ? renderQuickPeekModal(peekItem) : ''}
     </div>
   `;
 
-  main.querySelectorAll('[data-niche-idx]').forEach(el => {
-    el.addEventListener('click', () => {
-      const idx = Number(el.dataset.nicheIdx);
+  // Box pills click
+  main.querySelectorAll('[data-box-pill]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      playMechTick(760, 0.02, 0.05);
+      vbState.activeBoxIndex = Number(btn.dataset.boxPill);
+      renderCabinet(main, showToast, onJumpScenario);
+    });
+  });
+
+  document.getElementById('vb-pill-add-box')?.addEventListener('click', () => {
+    playMechTick(820, 0.024, 0.05);
+    vbState.newBoxModalOpen = true;
+    renderCabinet(main, showToast, onJumpScenario);
+  });
+
+  // Card inside 3D box click -> Quick Peek
+  main.querySelectorAll('[data-box-item-idx]').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      const idx = Number(el.dataset.boxItemIdx);
       if (state.vocabItems[idx]) {
         playMechTick(760, 0.025, 0.05);
         vbState.peekIndex = idx;
         vbState.view = 'quick-peek';
         renderVocab(main, { showToast, onJumpScenario });
-      } else {
-        showToast('空柜格 · 轻点右下角红钮添加收藏品');
       }
     });
   });
+
+  // 3D Box interactive tilt + Swipe Left (next box) / Swipe Right (new box)
+  const boxStage = document.getElementById('vb-3d-box-stage');
+  const chassis = document.getElementById('vb-3d-box-chassis');
+  const ghost = document.getElementById('vb-swipe-add-ghost');
+  let boxRx = 18, boxRy = -12, boxDragging = false;
+  let bStartX = 0, bStartY = 0, bLastX = 0, bLastY = 0, bDx = 0;
+
+  const applyBoxTilt = (dx = 0) => {
+    if (!chassis) return;
+    chassis.style.transform = `translateX(${dx * 0.35}px) rotateX(${boxRx}deg) rotateY(${boxRy}deg)`;
+    if (ghost) {
+      const p = Math.max(0, Math.min(1, dx / 72));
+      ghost.style.opacity = String(p);
+      ghost.style.transform = `translateY(-50%) scale(${0.85 + p * 0.2})`;
+    }
+  };
+
+  const onBoxDown = e => {
+    if (e.target.closest('[data-box-item-idx]')) return;
+    boxDragging = true;
+    bStartX = bLastX = e.clientX;
+    bStartY = bLastY = e.clientY;
+    bDx = 0;
+    chassis.classList.add('is-dragging');
+  };
+  const onBoxMove = e => {
+    if (!boxDragging) return;
+    bDx = e.clientX - bStartX;
+    boxRy = Math.max(-34, Math.min(24, boxRy + (e.clientX - bLastX) * 0.26));
+    boxRx = Math.max(6, Math.min(32, boxRx - (e.clientY - bLastY) * 0.2));
+    bLastX = e.clientX;
+    bLastY = e.clientY;
+    applyBoxTilt(bDx);
+  };
+  const onBoxUp = () => {
+    if (!boxDragging) return;
+    boxDragging = false;
+    chassis.classList.remove('is-dragging');
+    if (bDx > 58) {
+      playMechTick(860, 0.028, 0.06);
+      vbState.newBoxModalOpen = true;
+      renderCabinet(main, showToast, onJumpScenario);
+      return;
+    }
+    if (bDx < -58 && boxes.length > 1) {
+      playMechTick(780, 0.025, 0.06);
+      chassis.classList.add('box-swap-out');
+      setTimeout(() => {
+        vbState.activeBoxIndex = (vbState.activeBoxIndex + 1) % boxes.length;
+        renderCabinet(main, showToast, onJumpScenario);
+      }, 220);
+      return;
+    }
+    boxRx = 18;
+    boxRy = -12;
+    applyBoxTilt(0);
+  };
+
+  boxStage.addEventListener('pointerdown', onBoxDown);
+  window.addEventListener('pointermove', onBoxMove);
+  window.addEventListener('pointerup', onBoxUp);
+  window.addEventListener('pointercancel', onBoxUp);
+  registerCleanup(() => {
+    boxStage.removeEventListener('pointerdown', onBoxDown);
+    window.removeEventListener('pointermove', onBoxMove);
+    window.removeEventListener('pointerup', onBoxUp);
+    window.removeEventListener('pointercancel', onBoxUp);
+  });
+
+  // Right-Side Mechanical Roller Wheel (spin/drag or tap to randomly draw a card)
+  const roller = document.getElementById('vb-roller-housing');
+  const drum = document.getElementById('vb-roller-drum');
+  let wheelDragging = false, wStartY = 0, wLastY = 0, wMoved = 0, wheelSpinning = false;
+
+  const triggerRandomDraw = () => {
+    if (wheelSpinning) return;
+    const pool = boxItems.length ? boxItems : state.vocabItems;
+    if (!pool.length) {
+      showToast('盒子里还没有卡片，先点红钮添加吧');
+      return;
+    }
+    wheelSpinning = true;
+    roller.classList.add('is-spinning');
+    const slotEls = Array.from(main.querySelectorAll('.vb-box-card-slot'));
+    let step = 0;
+    const spinTimer = setInterval(() => {
+      step += 1;
+      vbState.wheelOffset += 18;
+      if (drum) drum.style.setProperty('--wheel-offset', `${vbState.wheelOffset}px`);
+      playMechTick(640 + (step % 4) * 70, 0.018, 0.045);
+      slotEls.forEach(s => s.classList.remove('is-rolling'));
+      if (slotEls.length) slotEls[step % slotEls.length].classList.add('is-rolling');
+
+      if (step >= 8) {
+        clearInterval(spinTimer);
+        roller.classList.remove('is-spinning');
+        slotEls.forEach(s => s.classList.remove('is-rolling'));
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        playMechTick(940, 0.035, 0.08);
+        vbState.drawnItemId = picked.id;
+        wheelSpinning = false;
+        renderCabinet(main, showToast, onJumpScenario);
+      }
+    }, 75);
+  };
+
+  const onWheelDown = e => {
+    if (wheelSpinning) return;
+    wheelDragging = true;
+    wStartY = wLastY = e.clientY;
+    wMoved = 0;
+  };
+  const onWheelMove = e => {
+    if (!wheelDragging) return;
+    const dy = e.clientY - wLastY;
+    wLastY = e.clientY;
+    wMoved += Math.abs(dy);
+    vbState.wheelOffset += dy * 1.4;
+    if (drum) drum.style.setProperty('--wheel-offset', `${vbState.wheelOffset}px`);
+    if (Math.abs(dy) > 4) playMechTick(680, 0.012, 0.03);
+  };
+  const onWheelUp = () => {
+    if (!wheelDragging) return;
+    wheelDragging = false;
+    if (wMoved > 16 || Math.abs(wLastY - wStartY) < 6) {
+      triggerRandomDraw();
+    }
+  };
+
+  roller.addEventListener('pointerdown', onWheelDown);
+  window.addEventListener('pointermove', onWheelMove);
+  window.addEventListener('pointerup', onWheelUp);
+  window.addEventListener('pointercancel', onWheelUp);
+  registerCleanup(() => {
+    roller.removeEventListener('pointerdown', onWheelDown);
+    window.removeEventListener('pointermove', onWheelMove);
+    window.removeEventListener('pointerup', onWheelUp);
+    window.removeEventListener('pointercancel', onWheelUp);
+  });
+
+  // Drawn Card Spotlight Events
+  if (drawnItem) {
+    document.getElementById('vb-drawn-speak')?.addEventListener('click', () => {
+      speakPhrase(drawnItem.term, drawnItem.speechLang || 'en-US', showToast);
+    });
+    document.getElementById('vb-drawn-peek')?.addEventListener('click', () => {
+      const idx = state.vocabItems.findIndex(v => v.id === drawnItem.id);
+      vbState.drawnItemId = null;
+      vbState.peekIndex = idx >= 0 ? idx : 0;
+      vbState.view = 'quick-peek';
+      renderVocab(main, { showToast, onJumpScenario });
+    });
+    const closeDrawn = () => {
+      vbState.drawnItemId = null;
+      renderCabinet(main, showToast, onJumpScenario);
+    };
+    document.getElementById('vb-drawn-close')?.addEventListener('click', closeDrawn);
+    document.getElementById('vb-drawn-backdrop')?.addEventListener('click', e => {
+      if (e.target.id === 'vb-drawn-backdrop') closeDrawn();
+    });
+  }
+
+  // New Category Box Modal Events
+  if (vbState.newBoxModalOpen) {
+    const inputEl = document.getElementById('vb-newbox-input');
+    setTimeout(() => inputEl?.focus(), 40);
+    const closeNewBox = () => {
+      vbState.newBoxModalOpen = false;
+      renderCabinet(main, showToast, onJumpScenario);
+    };
+    document.getElementById('vb-newbox-cancel')?.addEventListener('click', closeNewBox);
+    document.getElementById('vb-newbox-backdrop')?.addEventListener('click', e => {
+      if (e.target.id === 'vb-newbox-backdrop') closeNewBox();
+    });
+    document.getElementById('vb-newbox-confirm')?.addEventListener('click', () => {
+      const name = (inputEl?.value || '').trim();
+      if (!name) {
+        showToast('请输入新盒子的分类名称');
+        return;
+      }
+      if (!state.vocabBoxes.includes(name)) {
+        state.vocabBoxes.push(name);
+        saveState();
+      }
+      vbState.activeBoxIndex = state.vocabBoxes.indexOf(name);
+      vbState.newBoxModalOpen = false;
+      playMechTick(880, 0.03, 0.06);
+      showToast(`已创建新盒子 · ${name}`);
+      renderCabinet(main, showToast, onJumpScenario);
+    });
+  }
 
   const fab = document.getElementById('vb-fab-main');
   let pressTimer = null;
@@ -693,7 +1009,9 @@ function renderForm(main, showToast, onJumpScenario) {
 
     const newItem = {
       id: `vb_${Date.now()}`,
-      category: term.includes(' ') ? 'Phrases' : 'Words',
+      category: (state.vocabBoxes?.[vbState.activeBoxIndex] && state.vocabBoxes[vbState.activeBoxIndex] !== 'All')
+        ? state.vocabBoxes[vbState.activeBoxIndex]
+        : (term.includes(' ') ? 'Phrases' : 'Words'),
       term,
       reading: '',
       speechLang: detectedLang,
