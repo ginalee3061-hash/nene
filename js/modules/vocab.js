@@ -14,7 +14,7 @@ let vbState = {
   typingDone: false,
   typingStage: 'typing', // 'typing' | 'pulse' | 'poster'
   swipeEnterFrom: null, // 'left' | 'right' | null
-  draftType: 'camera',
+  draftType: 'vermilion',
   draftTerm: '',
   draftMeaning: '',
   draftExample: '',
@@ -101,7 +101,9 @@ function renderPosterArtboardMarkup(item, layout, serialNo, langCode, dateStr) {
         </div>
 
         <div class="vb-art-hero">
-          ${hasImg ? `<div class="vb-art-oval-img"><img src="${item.imageDataUrl}" alt="specimen visual" /></div>` : ''}
+          ${hasImg
+            ? `<div class="vb-art-oval-img"><img src="${item.imageDataUrl}" alt="specimen visual" /></div>`
+            : (layout.theme === 'theme-olive' ? `<div class="vb-art-crest">SPECIMEN</div>` : '')}
           <div class="vb-art-main-term" style="font-size:${layout.fontSize}px;line-height:${layout.lineHeight};letter-spacing:${layout.letterSpacing};">
             ${escapeHtml(item?.term || 'VOCAB')}
           </div>
@@ -451,12 +453,34 @@ function renderCabinet(main, showToast, onJumpScenario) {
   bindQuickPeekEvents(main, showToast, onJumpScenario, peekItem);
 }
 
-/* === 2. 3D COLLECTIBLE SELECTOR (image_d320e2.png minimal swipe stage) === */
+const POSTER_TEMPLATES = [
+  { key: 'vermilion', name: '朱红编辑海报', sampleTerm: 'Dinner & Cheers', sampleMeaning: '活字排印 · 朱红编辑风', theme: 'theme-vermilion' },
+  { key: 'olive', name: '橄榄金框标本', sampleTerm: 'Atelier Specimen', sampleMeaning: '椭圆定焦 · 橄榄烫金框', theme: 'theme-olive' },
+  { key: 'cream', name: '米白动能海报', sampleTerm: '이어 달리기', sampleMeaning: '倾角拍入 · 米白纸张风', theme: 'theme-cream' }
+];
+
+/* === 2. 3D COLLECTIBLE SELECTOR (3 Poster Templates, swipe left/right) === */
 function renderSelectCollectible(main, showToast, onJumpScenario) {
+  let tplIdx = POSTER_TEMPLATES.findIndex(t => t.key === vbState.draftType);
+  if (tplIdx < 0) {
+    tplIdx = 0;
+    vbState.draftType = POSTER_TEMPLATES[0].key;
+  }
+  const tpl = POSTER_TEMPLATES[tplIdx];
   const previewItem = {
-    collectibleType: vbState.draftType,
-    term: vbState.draftType === 'camera' ? 'Nene CAM' : 'GREEN CARD',
-    imageDataUrl: ''
+    collectibleType: 'acrylic',
+    term: tpl.sampleTerm,
+    meaning: tpl.sampleMeaning,
+    speechLang: tpl.key === 'cream' ? 'ko-KR' : 'en-US',
+    serialNo: `NO. 00${tplIdx + 1}`,
+    dateStr: '2026.12.13',
+    imageDataUrl: '',
+    posterLayout: {
+      fontSize: tpl.key === 'cream' ? 28 : 26,
+      lineHeight: 1.16,
+      letterSpacing: '0.04em',
+      theme: tpl.theme
+    }
   };
   const enterClass = vbState.swipeEnterFrom === 'left'
     ? 'enter-from-left'
@@ -467,16 +491,16 @@ function renderSelectCollectible(main, showToast, onJumpScenario) {
     <div class="vb-studio-stage">
       <div class="vb-studio-top">
         <button class="vb-studio-back" id="vb-sel-back">←</button>
-        <span class="vb-studio-index">${vbState.draftType === 'camera' ? '01 / 02' : '02 / 02'}</span>
+        <span class="vb-studio-index">${String(tplIdx + 1).padStart(2, '0')} / 03 · ${tpl.name}</span>
       </div>
 
       <div class="vb-3d-inspect-stage" id="vb-inspect-stage">
-        <div class="vb-3d-inspect-obj ${enterClass}" id="vb-inspect-obj" style="width:${vbState.draftType === 'camera' ? '252px' : '190px'};">
+        <div class="vb-3d-inspect-obj ${enterClass}" id="vb-inspect-obj" style="width:176px;">
           ${renderCollectibleMarkup(previewItem, { mode: 'angled' })}
         </div>
       </div>
 
-      <div class="vb-swipe-cue">SWIPE 3D · TAP TO CUSTOMIZE</div>
+      <div class="vb-swipe-cue">左右滑动切换模版 · 轻点定制内容</div>
     </div>
   `;
 
@@ -534,7 +558,11 @@ function renderSelectCollectible(main, showToast, onJumpScenario) {
       playMechTick(820, 0.025, 0.06);
       obj.classList.add(dir === 'left' ? 'exit-left' : 'exit-right');
       setTimeout(() => {
-        vbState.draftType = vbState.draftType === 'camera' ? 'greencard' : 'camera';
+        const cur = POSTER_TEMPLATES.findIndex(t => t.key === vbState.draftType);
+        const nextIdx = dir === 'left'
+          ? (cur + 1) % POSTER_TEMPLATES.length
+          : (cur - 1 + POSTER_TEMPLATES.length) % POSTER_TEMPLATES.length;
+        vbState.draftType = POSTER_TEMPLATES[nextIdx].key;
         vbState.swipeEnterFrom = dir === 'left' ? 'right' : 'left';
         renderSelectCollectible(main, showToast, onJumpScenario);
       }, 280);
@@ -579,7 +607,7 @@ function renderForm(main, showToast, onJumpScenario) {
       <div class="vb-studio-top">
         <button class="vb-studio-back" id="vb-form-back">← 重选收藏品</button>
         <span style="font-size:12px;color:rgba(244,242,234,0.72);">
-          ${vbState.draftType === 'camera' ? '复古相机' : 'Green Card'} · 定制内容
+          ${(POSTER_TEMPLATES.find(t => t.key === vbState.draftType) || POSTER_TEMPLATES[0]).name} · 定制内容
         </span>
       </div>
 
@@ -658,7 +686,7 @@ function renderForm(main, showToast, onJumpScenario) {
     const hasKana = /[\u3040-\u30FF]/.test(term);
     const detectedLang = hasHangul ? 'ko-KR' : hasKana ? 'ja-JP' : (state.language === 'ja' ? 'ja-JP' : state.language === 'ko' ? 'ko-KR' : 'en-US');
 
-    const posterLayout = computeTypographicLayout(term, Boolean(vbState.draftImage));
+    const posterLayout = computeTypographicLayout(term, Boolean(vbState.draftImage), vbState.draftType);
     const now = new Date();
     const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
     const serialNo = `NO. ${String(state.vocabItems.length + 1).padStart(3, '0')}`;
@@ -693,7 +721,7 @@ function renderForm(main, showToast, onJumpScenario) {
 }
 
 /* === 3.5 FIVE-STAGE ACRYLIC COLLECTIBLE GENERATION === */
-function computeTypographicLayout(term, hasImg) {
+function computeTypographicLayout(term, hasImg, preferredTemplate) {
   const raw = String(term || '').trim();
   let weighted = 0;
   for (const ch of raw) {
@@ -715,7 +743,9 @@ function computeTypographicLayout(term, hasImg) {
   }
 
   let theme = 'theme-vermilion';
-  if (hasImg) {
+  if (preferredTemplate === 'olive' || preferredTemplate === 'cream' || preferredTemplate === 'vermilion') {
+    theme = `theme-${preferredTemplate}`;
+  } else if (hasImg) {
     theme = 'theme-olive';
   } else {
     const hash = Array.from(raw).reduce((acc, c) => acc + c.charCodeAt(0), 0);
@@ -739,8 +769,9 @@ function renderGenerateCollectible(main, showToast, onJumpScenario) {
   const now = new Date();
   const dateStr = item.dateStr || `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
 
+  const tplKey = (layout.theme || 'theme-vermilion').replace('theme-', '');
   main.innerHTML = `
-    <div class="vb-gen-stage phase-1" id="vb-gen-stage">
+    <div class="vb-gen-stage phase-1 tpl-${tplKey}" id="vb-gen-stage">
       <div class="vb-gen-hud">
         <button class="vb-studio-back" id="vb-gen-skip">← 跳过</button>
         <span class="vb-gen-phase-pill" id="vb-gen-phase-pill">01 / 05 · 内容出现</span>
@@ -764,7 +795,9 @@ function renderGenerateCollectible(main, showToast, onJumpScenario) {
               </div>
 
               <div class="vb-art-hero">
-                ${hasImg ? `<div class="vb-art-oval-img"><img src="${item.imageDataUrl}" alt="specimen visual" /></div>` : ''}
+                ${hasImg
+                  ? `<div class="vb-art-oval-img"><img src="${item.imageDataUrl}" alt="specimen visual" /></div>`
+                  : (layout.theme === 'theme-olive' ? `<div class="vb-art-crest">SPECIMEN</div>` : '')}
                 <div class="vb-art-main-term" style="font-size:${layout.fontSize}px;line-height:${layout.lineHeight};letter-spacing:${layout.letterSpacing};">
                   ${escapeHtml(item.term)}
                 </div>
@@ -881,11 +914,13 @@ function renderPlacing(main, showToast, onJumpScenario) {
   const item = state.vocabItems[0];
   main.innerHTML = `
     <div class="vb-placing-stage" id="vb-placing-stage">
+      <div class="vb-gift-burst"></div>
+      <div class="vb-gift-halo"></div>
       <div class="vb-placing-obj">
-        ${renderCollectibleMarkup(item, { mode: 'upright' })}
+        ${renderCollectibleMarkup(item, { mode: 'placing' })}
       </div>
-      <div style="margin-top:20px;font-size:13.5px;color:rgba(255,235,210,0.9);letter-spacing:0.04em;background:rgba(20,10,5,0.62);padding:7px 15px;border-radius:20px 6px 20px 20px;">
-        已定制并放入 1 号展示柜 · 轻点跳过
+      <div style="position:relative;z-index:4;margin-top:22px;font-size:13.5px;color:rgba(255,235,210,0.92);letter-spacing:0.04em;background:rgba(20,10,5,0.68);padding:7px 16px;border-radius:20px 6px 20px 20px;border:1px solid rgba(255,224,158,0.28);">
+        拆礼诞生 · 收入 1 号展示柜
       </div>
     </div>
   `;
@@ -896,7 +931,7 @@ function renderPlacing(main, showToast, onJumpScenario) {
     renderVocab(main, { showToast, onJumpScenario });
   };
 
-  placingTimer = setTimeout(finish, 1900);
+  placingTimer = setTimeout(finish, 2250);
   document.getElementById('vb-placing-stage').addEventListener('click', finish);
 }
 
@@ -1039,7 +1074,7 @@ function renderQuickPeekFeed(main, showToast, onJumpScenario) {
         ${items.map((item, idx) => `
           <section class="vb-reel-slide" data-reel-idx="${idx}">
             <div class="vb-reel-visual">
-              <div class="vb-reel-obj" style="width:${item.collectibleType === 'greencard' ? '176px' : '228px'};">
+              <div class="vb-reel-obj" style="width:${item.posterLayout ? '176px' : (item.collectibleType === 'greencard' ? '176px' : '228px')};">
                 ${renderCollectibleMarkup(item, { mode: 'angled' })}
               </div>
             </div>
@@ -1073,8 +1108,26 @@ function renderQuickPeekFeed(main, showToast, onJumpScenario) {
   `;
 
   const feed = document.getElementById('vb-reels-feed');
-  if (vbState.peekIndex && feed.children[vbState.peekIndex]) {
-    feed.children[vbState.peekIndex].scrollIntoView();
+  const startIdx = vbState.peekIndex || 0;
+  if (startIdx && feed.children[startIdx]) {
+    feed.children[startIdx].scrollIntoView();
+  }
+  const slides = Array.from(feed.querySelectorAll('.vb-reel-slide'));
+  if (slides[startIdx]) slides[startIdx].classList.add('is-active');
+
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          slides.forEach(s => s.classList.remove('is-active'));
+          entry.target.classList.add('is-active');
+        }
+      });
+    }, { root: feed, threshold: 0.55 });
+    slides.forEach(s => observer.observe(s));
+    registerCleanup(() => observer.disconnect());
+  } else {
+    slides.forEach(s => s.classList.add('is-active'));
   }
 
   document.getElementById('vb-reels-back').addEventListener('click', () => {
