@@ -1,4 +1,4 @@
-import { state, saveState, getValidTodayActivities, getTodayMinutes } from '../store.js';
+import { state, saveState, getValidTodayActivities, getTodayMinutes, getTodaySeconds, formatDurationCompact } from '../store.js';
 import { playMechTick, playErrorBuzz, playStampThunk } from '../audio.js';
 
 let ciState = {
@@ -14,7 +14,9 @@ let ciState = {
 export function renderCheckin(main, { showToast }) {
   const validActs = getValidTodayActivities();
   const hasValid = validActs.length > 0;
+  const todaySecs = getTodaySeconds();
   const todayMins = getTodayMinutes();
+  const todayDurLabel = formatDurationCompact(todaySecs);
   const totalTimeDisplay = state.checkinStats.totalMinutes + (ciState.stamped && !state.checkinStats.checkedInToday ? todayMins : 0);
   const totalSessDisplay = state.checkinStats.totalSessions + (ciState.stamped && !state.checkinStats.checkedInToday ? 1 : 0);
 
@@ -38,10 +40,10 @@ export function renderCheckin(main, { showToast }) {
                 <div class="ci-paper-content">
                   <div style="font-weight:700;letter-spacing:0.08em;text-align:center;margin-bottom:6px;">Nene RECEIPT</div>
                   <div style="border-top:1px dashed #999;padding-top:5px;font-size:9.5px;line-height:1.45;">
-                    ${validActs.slice(0, 3).map(a => `<div>• ${escapeHtml(a.label)} (${a.minutes}m)</div>`).join('')}
+                    ${validActs.slice(0, 3).map(a => `<div>• ${escapeHtml(a.label)} (${formatDurationCompact(a.seconds)})</div>`).join('')}
                   </div>
                   <div style="margin-top:auto;border-top:1px dashed #999;padding-top:5px;display:flex;justify-content:space-between;font-weight:600;">
-                    <span>TODAY</span><span>${todayMins} MIN</span>
+                    <span>TODAY</span><span>${todayDurLabel}</span>
                   </div>
                 </div>
               </div>
@@ -80,7 +82,7 @@ export function renderCheckin(main, { showToast }) {
               <div class="ci-paper-content">
                 <div style="font-weight:700;text-align:center;margin-bottom:4px;">${ciState.stamped ? 'CHECKED IN ✓' : 'READY TO STAMP'}</div>
                 <div style="font-size:9px;color:#555;text-align:center;">${new Date().toISOString().slice(0, 10)}</div>
-                <div style="margin-top:auto;font-weight:700;text-align:center;font-size:12px;">+${todayMins} MIN</div>
+                <div style="margin-top:auto;font-weight:700;text-align:center;font-size:12px;">+${todayDurLabel}</div>
               </div>
             </div>
             <img class="ci-machine-img" src="./assets/checkin_machine_cut.png" alt="打卡机" />
@@ -89,7 +91,7 @@ export function renderCheckin(main, { showToast }) {
 
         <div class="ci-bottom-bar">
           ${ciState.stage === 'machine' ? `<button class="ci-chip-btn" id="ci-back-printer">← 返回打印机</button>` : `<span></span>`}
-          <span class="ci-chip-btn" style="pointer-events:none;font-size:11px;">有效记录 ${validActs.length} · ${todayMins} 分钟</span>
+          <span class="ci-chip-btn" style="pointer-events:none;font-size:11px;">有效记录 ${validActs.length} · ${todayDurLabel}</span>
         </div>
 
         <!-- Dark Zoomed Receipt Close-Up -->
@@ -103,12 +105,12 @@ export function renderCheckin(main, { showToast }) {
                 ${validActs.map(a => `
                   <div style="display:flex;justify-content:space-between;gap:8px;">
                     <span>${escapeHtml(a.label)}</span>
-                    <strong>${a.minutes}m</strong>
+                    <strong>${formatDurationCompact(a.seconds)}</strong>
                   </div>
                 `).join('')}
               </div>
               <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-top:8px;">
-                <span>TOTAL TODAY</span><span>${todayMins} MIN</span>
+                <span>TOTAL TODAY</span><span>${todayDurLabel}</span>
               </div>
             </div>
           </div>
