@@ -23,6 +23,7 @@ let vbState = {
 
 let placingTimer = null;
 let typingPosterTimer = null;
+let genTimerIds = [];
 let cleanupThreeFns = [];
 
 function registerCleanup(fn) {
@@ -35,6 +36,12 @@ function runAllCleanups() {
   }
 }
 
+function clearGenTimers() {
+  while (genTimerIds.length) {
+    clearTimeout(genTimerIds.pop());
+  }
+}
+
 export function renderVocab(main, { showToast, onJumpScenario }) {
   if (placingTimer) {
     clearTimeout(placingTimer);
@@ -44,12 +51,15 @@ export function renderVocab(main, { showToast, onJumpScenario }) {
     clearTimeout(typingPosterTimer);
     typingPosterTimer = null;
   }
+  clearGenTimers();
   runAllCleanups();
 
   if (vbState.view === 'select') {
     renderSelectCollectible(main, showToast, onJumpScenario);
   } else if (vbState.view === 'form') {
     renderForm(main, showToast, onJumpScenario);
+  } else if (vbState.view === 'generate') {
+    renderGenerateCollectible(main, showToast, onJumpScenario);
   } else if (vbState.view === 'placing') {
     renderPlacing(main, showToast, onJumpScenario);
   } else if (vbState.view === 'recall') {
@@ -626,10 +636,194 @@ function renderForm(main, showToast, onJumpScenario) {
     state.newestVocabId = newItem.id;
     saveState();
     recordActivity('save_word', `收藏词汇 · ${term}`);
-    playCabinetPlace();
+    playMechTick(860, 0.03, 0.07);
 
+    vbState.view = 'generate';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+}
+
+/* === 3.5 FIVE-STAGE ACRYLIC COLLECTIBLE GENERATION === */
+function computeTypographicLayout(term, hasImg) {
+  const raw = String(term || '').trim();
+  let weighted = 0;
+  for (const ch of raw) {
+    weighted += /[\u3000-\u9FFF\uAC00-\uD7AF]/.test(ch) ? 1.65 : 1;
+  }
+  let fontSize = 34;
+  let lineHeight = 1.12;
+  let letterSpacing = '0.04em';
+  if (hasImg) {
+    if (weighted > 34) { fontSize = 17; lineHeight = 1.3; }
+    else if (weighted > 20) { fontSize = 21; lineHeight = 1.24; }
+    else if (weighted > 10) { fontSize = 26; lineHeight = 1.18; }
+    else { fontSize = 30; lineHeight = 1.14; }
+  } else {
+    if (weighted > 48) { fontSize = 16; lineHeight = 1.36; letterSpacing = '0.02em'; }
+    else if (weighted > 28) { fontSize = 21; lineHeight = 1.28; letterSpacing = '0.03em'; }
+    else if (weighted > 16) { fontSize = 26; lineHeight = 1.2; }
+    else if (weighted > 9) { fontSize = 31; lineHeight = 1.14; }
+  }
+
+  let theme = 'theme-vermilion';
+  if (hasImg) {
+    theme = 'theme-olive';
+  } else {
+    const hash = Array.from(raw).reduce((acc, c) => acc + c.charCodeAt(0), 0);
+    theme = hash % 2 === 0 ? 'theme-cream' : 'theme-vermilion';
+  }
+  return { fontSize, lineHeight, letterSpacing, theme };
+}
+
+function renderGenerateCollectible(main, showToast, onJumpScenario) {
+  const item = state.vocabItems[0];
+  if (!item) {
+    vbState.view = 'cabinet';
+    renderCabinet(main, showToast, onJumpScenario);
+    return;
+  }
+
+  const hasImg = Boolean(item.imageDataUrl);
+  const layout = computeTypographicLayout(item.term, hasImg);
+  const serialNo = `NO. ${String(state.vocabItems.length).padStart(3, '0')}`;
+  const langCode = (item.speechLang || 'en-US').slice(0, 2).toUpperCase();
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+
+  main.innerHTML = `
+    <div class="vb-gen-stage phase-1" id="vb-gen-stage">
+      <div class="vb-gen-hud">
+        <button class="vb-studio-back" id="vb-gen-skip">← 跳过</button>
+        <span class="vb-gen-phase-pill" id="vb-gen-phase-pill">01 / 05 · 内容出现</span>
+      </div>
+
+      <div class="vb-gen-viewport" id="vb-gen-viewport">
+        <div class="vb-acrylic-unit" id="vb-acrylic-unit">
+          <!-- Layer A: Independent Acrylic Frame -->
+          <div class="vb-acrylic-frame">
+            <div class="vb-acrylic-sheen"></div>
+          </div>
+
+          <!-- Layer B: Independent Fixed-Dimension Typographic Artboard (280x380, scales proportionally without reflow) -->
+          <div class="vb-poster-artboard ${layout.theme}" id="vb-poster-artboard">
+            <div class="vb-artboard-bg"></div>
+            <div class="vb-artboard-inner">
+              <div class="vb-art-meta vb-art-meta-top">
+                <span class="vb-art-meta-item d1">${serialNo}</span>
+                <span class="vb-art-meta-item d2">${langCode}</span>
+                <span class="vb-art-meta-item d3">${dateStr}</span>
+              </div>
+
+              <div class="vb-art-hero">
+                ${hasImg ? `<div class="vb-art-oval-img"><img src="${item.imageDataUrl}" alt="specimen visual" /></div>` : ''}
+                <div class="vb-art-main-term" style="font-size:${layout.fontSize}px;line-height:${layout.lineHeight};letter-spacing:${layout.letterSpacing};">
+                  ${escapeHtml(item.term)}
+                </div>
+                <div class="vb-art-meaning">${escapeHtml(item.meaning)}</div>
+              </div>
+
+              <div class="vb-art-meta vb-art-meta-bottom">
+                <span>NENE ARCHIVE</span>
+                <span>ACRYLIC SPECIMEN</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="vb-gen-footer" id="vb-gen-footer">
+        <span style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.08em;color:rgba(250,247,240,0.52);">
+          正在封装亚克力收藏品…
+        </span>
+      </div>
+    </div>
+  `;
+
+  const stageEl = document.getElementById('vb-gen-stage');
+  const pillEl = document.getElementById('vb-gen-phase-pill');
+  const footerEl = document.getElementById('vb-gen-footer');
+  const unitEl = document.getElementById('vb-acrylic-unit');
+  const viewportEl = document.getElementById('vb-gen-viewport');
+
+  let specimenReady = false;
+  let rx = 4, ry = -6, dragging = false, lastX = 0, lastY = 0;
+
+  const applyTilt = () => {
+    if (!specimenReady || !unitEl) return;
+    unitEl.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+  };
+
+  const onDown = e => {
+    if (!specimenReady) return;
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    unitEl.style.transition = 'none';
+  };
+  const onMove = e => {
+    if (!dragging) return;
+    ry = Math.max(-28, Math.min(28, ry + (e.clientX - lastX) * 0.35));
+    rx = Math.max(-22, Math.min(22, rx - (e.clientY - lastY) * 0.3));
+    lastX = e.clientX;
+    lastY = e.clientY;
+    applyTilt();
+  };
+  const onUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    unitEl.style.transition = 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)';
+  };
+
+  viewportEl.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  registerCleanup(() => {
+    viewportEl.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  });
+
+  const goCabinetPlace = () => {
+    clearGenTimers();
+    playCabinetPlace();
     vbState.view = 'placing';
     renderVocab(main, { showToast, onJumpScenario });
+  };
+
+  document.getElementById('vb-gen-skip').addEventListener('click', goCabinetPlace);
+
+  const phases = [
+    { delay: 650, cls: 'phase-2', label: '02 / 05 · 排版生成', tick: 680 },
+    { delay: 1400, cls: 'phase-3', label: '03 / 05 · 辅助信息出现', tick: 740 },
+    { delay: 2200, cls: 'phase-4', label: '04 / 05 · 缩放装入', tick: 820 },
+    { delay: 3050, cls: 'phase-5', label: '05 / 05 · 材质生成完成', tick: 920 }
+  ];
+
+  phases.forEach(p => {
+    const tid = setTimeout(() => {
+      if (!document.getElementById('vb-gen-stage')) return;
+      stageEl.classList.add(p.cls);
+      pillEl.textContent = p.label;
+      playMechTick(p.tick, 0.024, 0.05);
+
+      if (p.cls === 'phase-5') {
+        specimenReady = true;
+        applyTilt();
+        footerEl.innerHTML = `
+          <div style="display:flex;gap:10px;width:100%;max-width:300px;">
+            <button class="vb-studio-back" id="vb-gen-replay" style="padding:10px 14px;">重播</button>
+            <button class="vb-confirm-btn" id="vb-gen-place" style="flex:1;margin-top:0;">放入 1 号展示柜 →</button>
+          </div>
+        `;
+        document.getElementById('vb-gen-place').addEventListener('click', goCabinetPlace);
+        document.getElementById('vb-gen-replay').addEventListener('click', () => {
+          renderGenerateCollectible(main, showToast, onJumpScenario);
+        });
+      }
+    }, p.delay);
+    genTimerIds.push(tid);
   });
 }
 
