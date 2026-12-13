@@ -1,0 +1,106 @@
+/* Welcome Card Overlay — Exact SVG & Bounce/Star Choreography */
+.wl-overlay {
+  position: absolute; inset: 0; z-index: 55;
+  background-color: #7c7756;
+  display: flex; align-items: center; justify-content: center; padding: 12px;
+}
+.wl-overlay.hidden { display: none; }
+
+.wl-card-box {
+  position: relative;
+  width: min(100%, 420px);
+  aspect-ratio: 499 / 358;
+  animation: bounceLanding 1.9s ease-in-out forwards;
+  cursor: pointer;
+}
+
+.wl-card-svg {
+  width: 100%; height: 100%; display: block;
+}
+
+.wl-badge {
+  position: absolute;
+  left: 7.41%; top: 43.85%;
+  width: 8.02%; height: 11.17%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #FFF28C 0%, #FFFBE0 60%, #FFFFFF 100%);
+  display: flex; justify-content: center; align-items: center;
+  font-family: "Quicksand", "Nunito", "PingFang SC", sans-serif;
+  font-size: 14px; font-weight: 700; color: #63514B;
+  pointer-events: none;
+}
+
+@keyframes bounceLanding {
+  0% { opacity: 0; transform: translateY(200px); }
+  65% { opacity: 1; transform: translateY(-20px); }
+  85% { transform: translateY(3px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.wl-star1 {
+  position: absolute;
+  left: 0.5%; top: 26.5%; width: 13.6%; height: auto;
+  opacity: 0; pointer-events: none;
+  animation: starPopRotate 0.8s ease-in-out 2.2s forwards;
+}
+
+.wl-star2 {
+  position: absolute;
+  left: 3.2%; top: 22.9%; width: 4.8%; height: auto;
+  opacity: 0; pointer-events: none;
+  animation: starPopRotate 0.8s ease-in-out 2.25s forwards;
+}
+
+@keyframes starPopRotate {
+  0% { opacity: 0; transform: scale(0) rotate(15deg); }
+  65% { opacity: 1; transform: scale(2.1) rotate(-18deg); }
+  95% { opacity: 1; transform: scale(1) rotate(0deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-4deg); }
+}
+
+.wl-title-text {
+  position: absolute;
+  top: 23.7%; left: 21%; right: 13%;
+  color: #7a5c53; font-size: 14px; font-weight: 600;
+  line-height: 1.75; white-space: pre-line;
+}
+
+.wl-body-text {
+  position: absolute;
+  top: 33.5%; left: 21%; right: 13%;
+  color: #7a5c53; font-size: 12px;
+  line-height: 1.7; white-space: pre-line;
+}
+
+.wl-tap-hint {
+  position: absolute;
+  left: 21%; bottom: 19%;
+  font-size: 11px; color: rgba(122, 92, 83, 0.55);
+  opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+}
+.wl-tap-hint.visible { opacity: 1; }
+
+.wl-close-btn {
+  position: absolute; right: 8.8%; top: 12.2%;
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(180deg, #E25B4E 0%, #D17347 100%);
+  color: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); z-index: 4;
+}
+
+.wl-cta-row {
+  position: absolute; right: 9.5%; bottom: 11%;
+  opacity: 0; transform: translateY(6px); pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease; z-index: 4;
+}
+.wl-cta-row.visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+.wl-task-btn {
+  border: none; background: rgba(93, 98, 86, 0.92);
+  color: #FAF8EC; font-size: 11.5px; font-weight: 500;
+  padding: 7px 13px; border-radius: 3px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}

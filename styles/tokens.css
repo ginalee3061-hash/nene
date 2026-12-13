@@ -1,0 +1,42 @@
+:root {
+  --bg-backdrop: #E9E6DF;
+  --bg-canvas: #F7F5F0;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFECE5;
+  --ink-primary: #18181B;
+  --ink-secondary: #52525B;
+  --ink-muted: #8A8A93;
+  --accent: #2D5A4C;
+  --accent-hover: #23473C;
+  --accent-soft: #E5EFEA;
+  --border: #E4E0D8;
+  --radius-lg: 22px;
+  --radius-md: 14px;
+  --radius-pill: 999px;
+  --font-mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "SF Mono", "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace, sans-serif;
+  --font-serif: "Noto Serif SC", "Georgia", "Songti SC", serif;
+
+  /* Scenario Palette */
+  --sc-sage: #D9DBC8;
+  --sc-title: #8E9382;
+  --sc-search-bg: #6D7160;
+  --sc-search-icon: #E8DC93;
+  --sc-yellow-bubble: #EFE096;
+  --sc-card-white: #F8F8F6;
+  --sc-dash: #C4BC8B;
+
+  /* Check-in Physical Desk Variables */
+  --ci-ease-mech: cubic-bezier(0.22, 1, 0.36, 1);
+  --ci-ease-snap: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ci-press-dur: 650ms;
+  --ci-print-dur: 1650ms;
+  --ci-crank-dur: 420ms;
+  --ci-insert-dur: 760ms;
+  --ci-zoom-dur: 780ms;
+  --ci-counter-dur: 1150ms;
+  --printer-width: 68%;
+  --printer-bottom: 6.2%;
+  --machine-width: 78%;
+  --machine-bottom: 6.5%;
+}
