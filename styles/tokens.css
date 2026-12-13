@@ -1,30 +1,42 @@
 :root {
-  --bg-backdrop: #E9E6DF;
-  --bg-canvas: #F7F5F0;
-  --bg-surface: #FFFFFF;
-  --bg-subtle: #EFECE5;
-  --ink-primary: #18181B;
-  --ink-secondary: #52525B;
-  --ink-muted: #8A8A93;
-  --accent: #2D5A4C;
-  --accent-hover: #23473C;
-  --accent-soft: #E5EFEA;
-  --border: #E4E0D8;
-  --radius-lg: 22px;
+  /* Muted Sage / Warm Taupe / Cream Paper Aesthetic (extended from reference) */
+  --bg-backdrop: #D4D7CC;
+  --bg-canvas: #C6CBB9;
+  --bg-surface: #FCF9F1;
+  --bg-subtle: #EAE7DC;
+  --bg-taupe: #504C49;
+  --bg-taupe-deep: #3E3A38;
+
+  --ink-primary: #3B3935;
+  --ink-secondary: #68665E;
+  --ink-muted: #8E8D82;
+
+  --accent: #697867;
+  --accent-hover: #536152;
+  --accent-soft: #E1E6DC;
+  --ochre: #D6C153;
+  --ochre-ink: #8E7D3F;
+  --terracotta: #D35D4B;
+  --blush: #F3E6DE;
+
+  --border: rgba(80, 76, 73, 0.14);
+  --radius-lg: 24px;
   --radius-md: 14px;
   --radius-pill: 999px;
+
   --font-mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
-  --font-sans: "SF Mono", "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace, sans-serif;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --font-serif: "Noto Serif SC", "Georgia", "Songti SC", serif;
+  --font-hand: "Bradley Hand", "Segoe Script", "Snell Roundhand", "Kaiti SC", "STKaiti", cursive;
 
   /* Scenario Palette */
-  --sc-sage: #D9DBC8;
-  --sc-title: #8E9382;
-  --sc-search-bg: #6D7160;
-  --sc-search-icon: #E8DC93;
-  --sc-yellow-bubble: #EFE096;
-  --sc-card-white: #F8F8F6;
-  --sc-dash: #C4BC8B;
+  --sc-sage: #C1C6B5;
+  --sc-title: #6F7466;
+  --sc-search-bg: #585D51;
+  --sc-search-icon: #C9DF9A;
+  --sc-yellow-bubble: #EFE29E;
+  --sc-card-white: #FCF9F1;
+  --sc-dash: #C4B988;
 
   /* Check-in Physical Desk Variables */
   --ci-ease-mech: cubic-bezier(0.22, 1, 0.36, 1);

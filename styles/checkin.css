@@ -105,3 +105,116 @@
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
+
+/* === LIBRARY CHECKOUT CARD RECEIPT TYPOGRAPHY (image_ed7e25.jpg) === */
+.ci-lib-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: #263327;
+  font-family: var(--font-mono);
+}
+
+.ci-lib-code-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: #3D4D3E;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #6E826E;
+}
+
+.ci-lib-title {
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #2B452F;
+  padding: 4px 0 3px;
+  border-bottom: 2px double #5D745F;
+}
+
+.ci-lib-typewriter {
+  padding: 5px 2px 6px;
+  font-family: "Courier New", var(--font-mono), monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: #2E322D;
+  line-height: 1.35;
+  border-bottom: 1.5px solid #5D745F;
+}
+
+.ci-lib-grid-head {
+  display: grid;
+  grid-template-columns: 38% 62%;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #3C533F;
+  border-bottom: 1px solid #5D745F;
+  text-align: center;
+}
+.ci-lib-grid-head > span:first-child {
+  border-right: 1px solid #5D745F;
+  padding: 2px 0;
+}
+.ci-lib-grid-head > span:last-child {
+  padding: 2px 0;
+}
+
+.ci-lib-rows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ci-lib-row {
+  display: grid;
+  grid-template-columns: 38% 62%;
+  min-height: 20px;
+  border-bottom: 1px solid rgba(93, 116, 95, 0.55);
+  align-items: center;
+}
+.ci-lib-date-stamp {
+  border-right: 1px solid rgba(93, 116, 95, 0.65);
+  padding: 2px 3px;
+  font-family: "Courier New", var(--font-mono), monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #262925;
+  text-align: center;
+  transform: rotate(-1.3deg);
+  opacity: 0.88;
+}
+.ci-lib-date-stamp.is-red {
+  color: #B63F30;
+  transform: rotate(0.8deg);
+  text-shadow: 0 0 1px rgba(182, 63, 48, 0.35);
+}
+
+.ci-lib-hand {
+  padding: 1px 5px;
+  font-family: var(--font-hand);
+  font-size: 11.5px;
+  line-height: 1.15;
+  color: #242622;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: rotate(-0.8deg);
+}
+.ci-lib-row.is-total .ci-lib-hand {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1F221E;
+}
+
+.ci-closeup-card .ci-lib-title { font-size: 12px; padding: 6px 0 5px; }
+.ci-closeup-card .ci-lib-typewriter { font-size: 11.5px; padding: 7px 4px; }
+.ci-closeup-card .ci-lib-row { min-height: 26px; }
+.ci-closeup-card .ci-lib-date-stamp { font-size: 10.5px; }
+.ci-closeup-card .ci-lib-hand { font-size: 14px; }
