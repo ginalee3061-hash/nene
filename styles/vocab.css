@@ -137,10 +137,10 @@
 .vb-photo-cam-upright .vb-cam-lcd {
   position: absolute;
   z-index: 3;
-  left: 47%;
-  top: 16%;
-  right: 4%;
-  bottom: 27%;
+  left: 19%;
+  top: 13%;
+  right: 24%;
+  bottom: 35%;
   transform: translateZ(8px);
   backface-visibility: hidden;
   border-radius: 3px;
@@ -1357,4 +1357,83 @@
   align-items: center;
   min-height: 46px;
   z-index: 10;
+}
+
+/* === SCALED ACRYLIC POSTER SPECIMEN IN CABINET / PLACING / QUICK PEEK === */
+.vb-mini-acrylic {
+  position: relative;
+  width: 82px;
+  height: 112px;
+  margin: 0 auto;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.14) 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.16),
+    inset 0 1px 3px rgba(255, 255, 255, 0.72),
+    0 2px 0 rgba(215, 224, 226, 0.35),
+    0 8px 16px rgba(0, 0, 0, 0.56);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.vb-mini-acrylic.is-large {
+  width: 176px;
+  height: 238px;
+  border-radius: 16px;
+  border-width: 2px;
+  box-shadow:
+    inset 0 0 0 4px rgba(255, 255, 255, 0.16),
+    inset 0 2px 6px rgba(255, 255, 255, 0.75),
+    0 4px 0 rgba(215, 224, 226, 0.38),
+    0 8px 0 rgba(160, 174, 178, 0.22),
+    0 24px 40px rgba(0, 0, 0, 0.64);
+}
+
+.vb-mini-acrylic .vb-poster-artboard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.275);
+  transition: none;
+}
+
+.vb-mini-acrylic.is-large .vb-poster-artboard {
+  transform: translate(-50%, -50%) scale(0.595);
+}
+
+.vb-mini-acrylic .vb-artboard-bg {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+  transition: none !important;
+}
+
+.vb-mini-acrylic .vb-art-meta-item,
+.vb-mini-acrylic .vb-art-meaning,
+.vb-mini-acrylic .vb-art-meta-bottom,
+.vb-mini-acrylic .vb-art-main-term,
+.vb-mini-acrylic .vb-art-oval-img {
+  opacity: 1 !important;
+  animation: none !important;
+  transition: none !important;
+  filter: none !important;
+}
+
+.vb-mini-acrylic .vb-art-meta-item,
+.vb-mini-acrylic .vb-art-meaning,
+.vb-mini-acrylic .vb-art-meta-bottom {
+  transform: translateY(0) !important;
+}
+
+.vb-mini-acrylic .vb-poster-artboard.theme-cream .vb-art-main-term {
+  transform: rotate(-6deg) !important;
+}
+
+.vb-mini-acrylic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.28) 0%, transparent 42%, rgba(255, 255, 255, 0.08) 100%);
+  pointer-events: none;
+  z-index: 5;
 }
