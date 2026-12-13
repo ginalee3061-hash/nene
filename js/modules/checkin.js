@@ -11,6 +11,46 @@ let ciState = {
   errorFlash: false
 };
 
+function formatStampDate(d = new Date()) {
+  const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  return `${months[d.getMonth()]} ${String(d.getDate()).padStart(2, '0')} ${d.getFullYear()}`;
+}
+
+function renderLibraryReceiptHtml(validActs, todayDurLabel, { compact = false, stamped = false } = {}) {
+  const stampDate = formatStampDate();
+  const rows = validActs.slice(0, compact ? 3 : 6);
+  const fillerCount = Math.max(0, (compact ? 2 : 3) - rows.length);
+  return `
+    <div class="ci-lib-card">
+      <div class="ci-lib-code-row"><span>812.54</span><span>N726F</span></div>
+      <div class="ci-lib-title">NENE LANGUAGE LIBRARY</div>
+      <div class="ci-lib-typewriter">
+        <div>${stamped ? 'CHECKED IN ✓' : 'STUDY RECORD'}</div>
+        <div>${escapeHtml(state.nickname || 'LEARNER').toUpperCase()}</div>
+      </div>
+      <div class="ci-lib-grid-head"><span>DATE</span><span>RECORD</span></div>
+      <div class="ci-lib-rows">
+        ${rows.map(a => `
+          <div class="ci-lib-row">
+            <span class="ci-lib-date-stamp">${a.time || stampDate}</span>
+            <span class="ci-lib-hand">${escapeHtml(a.label)}</span>
+          </div>
+        `).join('')}
+        <div class="ci-lib-row is-total">
+          <span class="ci-lib-date-stamp is-red">${stampDate}</span>
+          <span class="ci-lib-hand">+${todayDurLabel}</span>
+        </div>
+        ${Array.from({ length: fillerCount }).map(() => `
+          <div class="ci-lib-row">
+            <span class="ci-lib-date-stamp">&nbsp;</span>
+            <span class="ci-lib-hand">&nbsp;</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
 export function renderCheckin(main, { showToast }) {
   const validActs = getValidTodayActivities();
   const hasValid = validActs.length > 0;
@@ -37,15 +77,7 @@ export function renderCheckin(main, { showToast }) {
             <div class="ci-receipt-slot-clip">
               <div class="ci-receipt-paper ${ciState.printed ? 'printed' : ''}" id="ci-receipt-paper">
                 <img class="ci-paper-bg" src="./assets/paper_cut.png" alt="今日小票" />
-                <div class="ci-paper-content">
-                  <div style="font-weight:700;letter-spacing:0.08em;text-align:center;margin-bottom:6px;">Nene RECEIPT</div>
-                  <div style="border-top:1px dashed #999;padding-top:5px;font-size:9.5px;line-height:1.45;">
-                    ${validActs.slice(0, 3).map(a => `<div>• ${escapeHtml(a.label)} (${formatDurationCompact(a.seconds)})</div>`).join('')}
-                  </div>
-                  <div style="margin-top:auto;border-top:1px dashed #999;padding-top:5px;display:flex;justify-content:space-between;font-weight:600;">
-                    <span>TODAY</span><span>${todayDurLabel}</span>
-                  </div>
-                </div>
+                <div class="ci-paper-content">${renderLibraryReceiptHtml(validActs, todayDurLabel, { compact: true })}</div>
               </div>
             </div>
 
@@ -79,11 +111,7 @@ export function renderCheckin(main, { showToast }) {
           <div class="ci-machine-wrap">
             <div class="ci-floating-card-wrap ${ciState.stamped ? 'stamped' : (ciState.inserted ? 'inserting' : 'floating')}" id="ci-floating-card">
               <img class="ci-paper-bg" src="./assets/paper_cut.png" alt="打卡卡" />
-              <div class="ci-paper-content">
-                <div style="font-weight:700;text-align:center;margin-bottom:4px;">${ciState.stamped ? 'CHECKED IN ✓' : 'READY TO STAMP'}</div>
-                <div style="font-size:9px;color:#555;text-align:center;">${new Date().toISOString().slice(0, 10)}</div>
-                <div style="margin-top:auto;font-weight:700;text-align:center;font-size:12px;">+${todayDurLabel}</div>
-              </div>
+              <div class="ci-paper-content">${renderLibraryReceiptHtml(validActs, todayDurLabel, { compact: true, stamped: ciState.stamped })}</div>
             </div>
             <img class="ci-machine-img" src="./assets/checkin_machine_cut.png" alt="打卡机" />
           </div>
@@ -98,21 +126,7 @@ export function renderCheckin(main, { showToast }) {
         <div class="ci-closeup-backdrop ${ciState.closeupOpen ? '' : 'hidden'}" id="ci-closeup-backdrop">
           <div class="ci-closeup-card">
             <img class="ci-paper-bg" src="./assets/paper_cut.png" alt="今日学习小票" />
-            <div class="ci-paper-content" style="padding:8px 6px;">
-              <div style="font-size:15px;font-weight:700;text-align:center;margin-bottom:4px;">今日学习小票</div>
-              <div style="font-size:10.5px;color:#71716A;text-align:center;margin-bottom:10px;">${new Date().toISOString().slice(0, 10)} · ${escapeHtml(state.nickname)}</div>
-              <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;flex:1;overflow-y:auto;font-size:11.5px;line-height:1.6;">
-                ${validActs.map(a => `
-                  <div style="display:flex;justify-content:space-between;gap:8px;">
-                    <span>${escapeHtml(a.label)}</span>
-                    <strong>${formatDurationCompact(a.seconds)}</strong>
-                  </div>
-                `).join('')}
-              </div>
-              <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-top:8px;">
-                <span>TOTAL TODAY</span><span>${todayDurLabel}</span>
-              </div>
-            </div>
+            <div class="ci-paper-content" style="padding:4px 2px;">${renderLibraryReceiptHtml(validActs, todayDurLabel, { compact: false, stamped: ciState.stamped })}</div>
           </div>
           <div style="display:flex;gap:12px;margin-top:18px;">
             <button class="vintage-btn" id="ci-goto-machine-btn">前往打卡机 →</button>
