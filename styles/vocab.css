@@ -162,11 +162,14 @@
 
 .vb-screen-text {
   font-family: var(--font-serif);
-  font-size: 10.5px;
-  line-height: 1.25;
+  font-size: 9.5px;
+  line-height: 1.24;
   color: #24211E;
   font-weight: 600;
-  word-break: normal; overflow-wrap: break-word;
+  max-width: 100%;
+  max-height: 100%;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -1017,4 +1020,341 @@
 .vb-mech-key.err {
   background: #F26B5E;
   box-shadow: 0 0 10px rgba(242, 107, 94, 0.7);
+}
+
+/* === 5-STAGE ACRYLIC COLLECTIBLE GENERATION ANIMATION === */
+.vb-gen-stage {
+  position: relative;
+  min-height: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 42%, #24211B 0%, #12110E 65%, #090908 100%);
+  padding: 20px 18px 94px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #FAF7F0;
+  overflow: hidden;
+}
+
+.vb-gen-hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 10;
+}
+
+.vb-gen-phase-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: #F3DF89;
+  background: rgba(243, 223, 137, 0.12);
+  border: 1px solid rgba(243, 223, 137, 0.32);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.vb-gen-viewport {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1000px;
+  touch-action: none;
+}
+
+/* Unified Acrylic Specimen Container (holds independent frame + artboard layers) */
+.vb-acrylic-unit {
+  position: relative;
+  width: 280px;
+  height: 380px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Layer A: Independent Acrylic Frame (invisible until stage 4/5) */
+.vb-acrylic-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 196px;
+  height: 264px;
+  transform: translate(-50%, -50%) scale(0.92);
+  border-radius: 18px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow: none;
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.85s ease,
+    border-color 0.85s ease;
+  overflow: hidden;
+}
+
+/* Stage 4: Frame silhouette lands */
+.vb-gen-stage.phase-4 .vb-acrylic-frame,
+.vb-gen-stage.phase-5 .vb-acrylic-frame {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* Stage 5: Full acrylic thickness, bevel, edge refraction, and drop shadow */
+.vb-gen-stage.phase-5 .vb-acrylic-frame {
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  box-shadow:
+    inset 0 0 0 5px rgba(255, 255, 255, 0.14),
+    inset 0 2px 6px rgba(255, 255, 255, 0.72),
+    inset 0 -6px 14px rgba(0, 0, 0, 0.25),
+    0 4px 0 rgba(215, 224, 226, 0.36),
+    0 8px 0 rgba(160, 174, 178, 0.22),
+    0 28px 46px rgba(0, 0, 0, 0.68);
+}
+
+.vb-acrylic-sheen {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    118deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.08) 44%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0.06) 56%,
+    transparent 66%
+  );
+  transform: translateX(-85%) rotate(8deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vb-gen-stage.phase-5 .vb-acrylic-sheen {
+  opacity: 1;
+  animation: acrylicSheenSweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes acrylicSheenSweep {
+  0% { transform: translateX(-85%) rotate(8deg); }
+  100% { transform: translateX(45%) rotate(8deg); }
+}
+
+/* Layer B: Fixed-dimension Independent Typographic Artboard (280x380, NEVER reflows on scale) */
+.vb-poster-artboard {
+  position: relative;
+  width: 280px;
+  height: 380px;
+  padding: 24px 22px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  z-index: 2;
+  transform-origin: center center;
+  transform: scale(1) translate3d(0, 0, 0);
+  transition:
+    transform 0.88s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.7s ease;
+}
+
+/* Artboard Background Layer (appears in Stage 2) */
+.vb-artboard-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.vb-gen-stage.phase-2 .vb-artboard-bg,
+.vb-gen-stage.phase-3 .vb-artboard-bg,
+.vb-gen-stage.phase-4 .vb-artboard-bg,
+.vb-gen-stage.phase-5 .vb-artboard-bg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Theme 1: Vermilion Editorial (image_e1b768.jpg) */
+.vb-poster-artboard.theme-vermilion .vb-artboard-bg {
+  background: radial-gradient(circle at 50% 32%, #DF593F 0%, #CA472E 68%, #A83721 100%);
+  box-shadow: inset 0 0 0 1px rgba(20, 12, 10, 0.2);
+}
+.vb-poster-artboard.theme-vermilion { color: #191514; }
+.vb-poster-artboard.theme-vermilion .vb-art-meta { color: rgba(25, 21, 20, 0.78); }
+
+/* Theme 2: Olive Gold Frame (image_e1b7a2.jpg) */
+.vb-poster-artboard.theme-olive .vb-artboard-bg {
+  background: linear-gradient(165deg, #C7B977 0%, #B4A35D 55%, #9C8B48 100%);
+  box-shadow: inset 0 0 0 6px rgba(96, 80, 38, 0.28), inset 0 0 0 7px rgba(255, 248, 214, 0.35);
+}
+.vb-poster-artboard.theme-olive { color: #201D14; }
+.vb-poster-artboard.theme-olive .vb-art-meta { color: rgba(32, 29, 20, 0.72); }
+
+/* Theme 3: Cream Kinetic Poster (image_e1b7fd.jpg) */
+.vb-poster-artboard.theme-cream .vb-artboard-bg {
+  background: linear-gradient(175deg, #FAF7EE 0%, #EFE9DA 100%);
+  box-shadow: inset 0 0 0 1px rgba(40, 36, 30, 0.14);
+}
+.vb-poster-artboard.theme-cream { color: #1C1B18; }
+.vb-poster-artboard.theme-cream .vb-art-meta { color: rgba(28, 27, 24, 0.65); }
+
+.vb-artboard-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+/* Stage 3: Auxiliary metadata row (serial, language, date) */
+.vb-art-meta-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.vb-art-meta-item {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vb-gen-stage.phase-3 .vb-art-meta-item,
+.vb-gen-stage.phase-4 .vb-art-meta-item,
+.vb-gen-stage.phase-5 .vb-art-meta-item {
+  opacity: 1;
+  transform: translateY(0);
+}
+.vb-art-meta-item.d1 { transition-delay: 0.04s; }
+.vb-art-meta-item.d2 { transition-delay: 0.2s; }
+.vb-art-meta-item.d3 { transition-delay: 0.36s; }
+
+/* Stage 1 -> Stage 2: Main typographic hero */
+.vb-art-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 6px;
+  overflow: hidden;
+}
+
+.vb-art-oval-img {
+  width: 132px;
+  height: 86px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1.5px solid rgba(32, 29, 20, 0.35);
+  margin-bottom: 10px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.16);
+  opacity: 0;
+  transform: scale(0.84);
+  animation: heroContentIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.vb-art-oval-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.vb-art-main-term {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  max-width: 100%;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  opacity: 0;
+  letter-spacing: 0.08em;
+  transform: scale(0.9) translateY(8px);
+  animation: heroContentIn 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transition:
+    font-size 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    letter-spacing 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vb-poster-artboard.theme-cream .vb-art-main-term {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.vb-gen-stage.phase-2 .vb-poster-artboard.theme-cream .vb-art-main-term,
+.vb-gen-stage.phase-3 .vb-poster-artboard.theme-cream .vb-art-main-term,
+.vb-gen-stage.phase-4 .vb-poster-artboard.theme-cream .vb-art-main-term,
+.vb-gen-stage.phase-5 .vb-poster-artboard.theme-cream .vb-art-main-term {
+  transform: rotate(-6deg);
+}
+
+@keyframes heroContentIn {
+  0% { opacity: 0; transform: scale(0.88) translateY(10px); filter: blur(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+}
+
+.vb-art-meaning {
+  margin-top: 10px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 92%;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.48s ease 0.25s, transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+}
+
+.vb-gen-stage.phase-2 .vb-art-meaning,
+.vb-gen-stage.phase-3 .vb-art-meaning,
+.vb-gen-stage.phase-4 .vb-art-meaning,
+.vb-gen-stage.phase-5 .vb-art-meaning {
+  opacity: 0.9;
+  transform: translateY(0);
+}
+
+.vb-art-meta-bottom {
+  border-top: 1px dashed currentColor;
+  padding-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.48s ease 0.36s, transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.36s;
+}
+
+.vb-gen-stage.phase-3 .vb-art-meta-bottom,
+.vb-gen-stage.phase-4 .vb-art-meta-bottom,
+.vb-gen-stage.phase-5 .vb-art-meta-bottom {
+  opacity: 0.8;
+  transform: translateY(0);
+}
+
+/* Stage 4 & 5: Scale entire fixed artboard proportionally into the acrylic interior (ZERO reflow!) */
+.vb-gen-stage.phase-4 .vb-poster-artboard,
+.vb-gen-stage.phase-5 .vb-poster-artboard {
+  transform: translate3d(0, 0, 0) scale(0.62);
+  border-radius: 14px;
+}
+
+.vb-gen-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 46px;
+  z-index: 10;
 }
