@@ -88,7 +88,48 @@ export function openVocabQuickReview(main, opts, mode = 'quick-peek') {
 }
 
 /* === COLLECTIBLE RENDERER USING REAL CAMERA1/CAMERA3 PHOTOS + LIVE LCD === */
+function renderPosterArtboardMarkup(item, layout, serialNo, langCode, dateStr) {
+  const hasImg = Boolean(item?.imageDataUrl);
+  return `
+    <div class="vb-poster-artboard ${layout.theme}">
+      <div class="vb-artboard-bg"></div>
+      <div class="vb-artboard-inner">
+        <div class="vb-art-meta vb-art-meta-top">
+          <span class="vb-art-meta-item d1">${serialNo}</span>
+          <span class="vb-art-meta-item d2">${langCode}</span>
+          <span class="vb-art-meta-item d3">${dateStr}</span>
+        </div>
+
+        <div class="vb-art-hero">
+          ${hasImg ? `<div class="vb-art-oval-img"><img src="${item.imageDataUrl}" alt="specimen visual" /></div>` : ''}
+          <div class="vb-art-main-term" style="font-size:${layout.fontSize}px;line-height:${layout.lineHeight};letter-spacing:${layout.letterSpacing};">
+            ${escapeHtml(item?.term || 'VOCAB')}
+          </div>
+          <div class="vb-art-meaning">${escapeHtml(item?.meaning || '')}</div>
+        </div>
+
+        <div class="vb-art-meta vb-art-meta-bottom">
+          <span>NENE ARCHIVE</span>
+          <span>ACRYLIC SPECIMEN</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderCollectibleMarkup(item, { mode = 'cabinet' } = {}) {
+  if (item?.posterLayout) {
+    const isLarge = mode === 'angled' || mode === 'placing' || mode === 'large';
+    const langCode = (item.speechLang || 'en-US').slice(0, 2).toUpperCase();
+    const serialNo = item.serialNo || 'NO. 001';
+    const dateStr = item.dateStr || '2026.12.13';
+    return `
+      <div class="vb-mini-acrylic ${isLarge ? 'is-large' : ''}">
+        ${renderPosterArtboardMarkup(item, item.posterLayout, serialNo, langCode, dateStr)}
+      </div>
+    `;
+  }
+
   const type = item?.collectibleType || 'camera';
   const hasImg = Boolean(item?.imageDataUrl);
   const screenContent = hasImg
@@ -282,7 +323,7 @@ function renderCabinet(main, showToast, onJumpScenario) {
       <div class="vb-cabinet-grid">
         ${slots.map((item, idx) => `
           <div class="vb-niche" data-niche-idx="${idx}">
-            ${item ? `${renderTraceMarksHtml(item.reviewCount)}<div class="vb-niche-item-wrap">${renderCollectibleMarkup(item, { mode: 'upright' })}</div>` : ''}
+            ${item ? `${renderTraceMarksHtml(item.reviewCount)}<div class="vb-niche-item-wrap">${renderCollectibleMarkup(item, { mode: 'placing' })}</div>` : ''}
             <span class="vb-niche-num">${String(idx + 1).padStart(2, '0')}</span>
           </div>
         `).join('')}
@@ -617,6 +658,11 @@ function renderForm(main, showToast, onJumpScenario) {
     const hasKana = /[\u3040-\u30FF]/.test(term);
     const detectedLang = hasHangul ? 'ko-KR' : hasKana ? 'ja-JP' : (state.language === 'ja' ? 'ja-JP' : state.language === 'ko' ? 'ko-KR' : 'en-US');
 
+    const posterLayout = computeTypographicLayout(term, Boolean(vbState.draftImage));
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+    const serialNo = `NO. ${String(state.vocabItems.length + 1).padStart(3, '0')}`;
+
     const newItem = {
       id: `vb_${Date.now()}`,
       category: term.includes(' ') ? 'Phrases' : 'Words',
@@ -629,6 +675,9 @@ function renderForm(main, showToast, onJumpScenario) {
       note: vbState.draftImage ? '已附带记忆图片' : '',
       collectibleType: vbState.draftType,
       imageDataUrl: vbState.draftImage || '',
+      posterLayout,
+      serialNo,
+      dateStr,
       reviewCount: 0
     };
 
@@ -684,11 +733,11 @@ function renderGenerateCollectible(main, showToast, onJumpScenario) {
   }
 
   const hasImg = Boolean(item.imageDataUrl);
-  const layout = computeTypographicLayout(item.term, hasImg);
-  const serialNo = `NO. ${String(state.vocabItems.length).padStart(3, '0')}`;
+  const layout = item.posterLayout || computeTypographicLayout(item.term, hasImg);
+  const serialNo = item.serialNo || `NO. ${String(state.vocabItems.length).padStart(3, '0')}`;
   const langCode = (item.speechLang || 'en-US').slice(0, 2).toUpperCase();
   const now = new Date();
-  const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+  const dateStr = item.dateStr || `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
 
   main.innerHTML = `
     <div class="vb-gen-stage phase-1" id="vb-gen-stage">
