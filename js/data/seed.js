@@ -57,14 +57,18 @@ export const DEFAULT_VOCAB_ITEMS = [
     meaning: '把沙拉酱单独放在旁边（不直接拌进去）',
     relatedDialogue: 'Ordering at a Restaurant · "Could I have the grilled salmon, and would it be possible to put the dressing on the side?"',
     example: 'I usually ask for the sauce on the side when ordering salads.',
-    note: '餐厅点单高频表达，语气礼貌自然。'
+    note: '餐厅点单高频表达，语气礼貌自然。',
+    collectibleType: 'camera',
+    reviewCount: 2
   },
   {
     id: 'vb_2', category: 'Words', term: 'hectic',
     reading: '/ˈhektɪk/', speechLang: 'en-US', meaning: '忙乱的、节奏紧凑的',
     relatedDialogue: 'Coffee Shop Catch-up · "It’s been a bit hectic lately..."',
     example: 'This week has been super hectic with the new launch.',
-    note: '比单纯说 very busy 更地道。'
+    note: '比单纯说 very busy 更地道。',
+    collectibleType: 'greencard',
+    reviewCount: 0
   },
   {
     id: 'vb_3', category: 'Sentences', term: 'これ、温めてもらえますか？',
@@ -72,13 +76,18 @@ export const DEFAULT_VOCAB_ITEMS = [
     meaning: '这个可以帮我加热一下吗？',
     relatedDialogue: '便利店 / 咖啡店日常沟通 · 礼貌请求店员帮忙',
     example: 'パンを少し温めてもらえますか？',
-    note: '「て形 + もらえますか」可套用所有轻柔请求。'
+    note: '「て形 + もらえますか」可套用所有轻柔请求。',
+    collectibleType: 'camera',
+    reviewCount: 1
   },
   {
-    id: 'vb_4', category: 'Phrases', term: 'fall into place',
-    reading: '/fɔːl ˈɪntuː pleɪs/', speechLang: 'en-US', meaning: '逐渐理顺、水到渠成',
-    relatedDialogue: 'Coffee Shop Catch-up · "...things are finally starting to fall into place."',
-    example: 'Once we aligned on the layout, everything fell into place.',
-    note: '适合聊近况或项目进展时使用。'
+    id: 'vb_4', category: 'Korean', term: '잠시만요',
+    reading: 'Jamsimanyo', speechLang: 'ko-KR',
+    meaning: '不好意思，请稍等一下',
+    relatedDialogue: '日常沟通 · 轻声致歉与礼貌叫住对方',
+    example: '잠시만요, 다시 한번 말씀해 주시겠어요?',
+    note: '韩语日常最高频的礼貌开场白。',
+    collectibleType: 'greencard',
+    reviewCount: 0
   }
 ];
