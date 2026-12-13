@@ -4,7 +4,7 @@
   width: 100%;
   height: 100%;
   min-height: 100%;
-  background: url('./assets/柜子.jpg') center top / 100% 100% no-repeat;
+  background: url('../assets/柜子.jpg') center top / 100% 100% no-repeat;
   overflow: hidden;
   user-select: none;
 }
@@ -84,20 +84,25 @@
 }
 
 .vb-photo-cam img.vb-cam-shell {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
   pointer-events: none;
+  transform: translateZ(0px);
 }
 
 .vb-photo-cam .vb-cam-lcd {
   position: absolute;
+  z-index: 3;
   left: 19.5%;
   top: 20.5%;
   width: 50.5%;
   height: 46%;
-  transform: perspective(360px) rotateY(14deg) rotateZ(5.5deg) skewY(5deg);
+  transform: translateZ(8px) rotateZ(5.5deg) skewY(5deg);
+  backface-visibility: hidden;
   border-radius: 3px;
   overflow: hidden;
   display: flex;
@@ -110,27 +115,34 @@
 
 .vb-photo-cam-upright {
   position: relative;
-  width: 100%;
+  width: 86%;
+  margin: 0 auto;
   aspect-ratio: 335 / 497;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.52);
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.52));
 }
 
 .vb-photo-cam-upright img.vb-cam-shell {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
   pointer-events: none;
+  transform: translateZ(0px);
 }
 
 .vb-photo-cam-upright .vb-cam-lcd {
   position: absolute;
-  left: 48%;
+  z-index: 3;
+  left: 47%;
   top: 16%;
-  right: 2%;
-  bottom: 26%;
+  right: 4%;
+  bottom: 27%;
+  transform: translateZ(8px);
+  backface-visibility: hidden;
   border-radius: 3px;
   overflow: hidden;
   display: flex;
@@ -434,7 +446,7 @@
   min-height: 100%;
   background:
     radial-gradient(circle at 50% 44%, rgba(255, 210, 150, 0.14) 0%, rgba(16, 9, 5, 0.65) 75%),
-    url('./assets/柜子.jpg') 18% 36% / 225% no-repeat;
+    url('../assets/柜子.jpg') 18% 36% / 225% no-repeat;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -462,7 +474,7 @@
   min-height: 100%;
   background:
     radial-gradient(circle at 72% 55%, rgba(255, 218, 190, 0.12) 0%, rgba(14, 2, 4, 0.58) 76%),
-    url('./assets/红色窗帘.jpg') center center / cover no-repeat;
+    url('../assets/红色窗帘.jpg') center center / cover no-repeat;
   overflow: hidden;
   padding: 20px 18px 94px;
   display: flex;
@@ -825,20 +837,25 @@
 }
 
 .vb-photo-greencard img.vb-gc-shell {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
   pointer-events: none;
+  transform: translateZ(0px);
 }
 
 .vb-photo-greencard .vb-gc-face {
   position: absolute;
-  left: 25%;
+  z-index: 3;
+  left: 24%;
   top: 23%;
-  width: 44%;
+  width: 45%;
   height: 50%;
-  transform: perspective(360px) rotateY(-12deg) rotateZ(-4deg) skewY(-6deg);
+  transform: translateZ(8px) rotateZ(-4deg) skewY(-5deg);
+  backface-visibility: hidden;
   border-radius: 6px;
   overflow: hidden;
   display: flex;
@@ -934,4 +951,70 @@
   align-items: center;
   justify-content: center;
   box-shadow: inset 0 1.5px 4px rgba(255, 255, 255, 0.35), 0 6px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* === REDESIGNED TYPING DECK & MECHANICAL KEYSTRIP === */
+.vb-typing-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  z-index: 5;
+}
+.vb-typing-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vb-typing-rail {
+  margin-top: 12px;
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 250, 238, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.vb-typing-rail-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #D9B948 0%, #F7EBAD 100%);
+  border-radius: 999px;
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vb-typing-card-deck {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 18px 16px;
+  margin: 14px 0;
+  border-radius: 22px 8px 22px 22px;
+  background: linear-gradient(160deg, rgba(255, 250, 238, 0.055) 0%, rgba(255, 250, 238, 0.015) 100%);
+  border: 1px solid rgba(255, 250, 238, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 36px rgba(0, 0, 0, 0.42);
+  touch-action: pan-y;
+}
+.vb-mech-keystrip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.vb-mech-key {
+  width: 24px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 250, 238, 0.12);
+  border: 1px solid rgba(255, 250, 238, 0.16);
+  transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.vb-mech-key.lit {
+  background: #F3DF89;
+  transform: translateY(2px);
+  box-shadow: 0 0 10px rgba(243, 223, 137, 0.65);
+}
+.vb-mech-key.err {
+  background: #F26B5E;
+  box-shadow: 0 0 10px rgba(242, 107, 94, 0.7);
 }
