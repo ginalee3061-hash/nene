@@ -10,6 +10,7 @@ const DEFAULTS = {
   savedLangs: [],
   scenarios: JSON.parse(JSON.stringify(DEFAULT_SCENARIOS)),
   vocabItems: JSON.parse(JSON.stringify(DEFAULT_VOCAB_ITEMS)),
+  vocabBoxes: ['All', 'Phrases', 'Words'],
   checkinStats: { totalMinutes: 142, totalSessions: 14, checkedInToday: false },
   todayActivities: [],
   todaySeconds: 0,
@@ -35,7 +36,8 @@ function loadState() {
       ...structuredClone(DEFAULTS),
       ...parsed,
       scenarios: Array.isArray(parsed.scenarios) && parsed.scenarios.length ? parsed.scenarios : structuredClone(DEFAULT_SCENARIOS),
-      vocabItems: Array.isArray(parsed.vocabItems) && parsed.vocabItems.length ? parsed.vocabItems : structuredClone(DEFAULT_VOCAB_ITEMS)
+      vocabItems: Array.isArray(parsed.vocabItems) && parsed.vocabItems.length ? parsed.vocabItems : structuredClone(DEFAULT_VOCAB_ITEMS),
+      vocabBoxes: Array.isArray(parsed.vocabBoxes) && parsed.vocabBoxes.length ? parsed.vocabBoxes : ['All', 'Phrases', 'Words']
     };
   } catch {
     return structuredClone(DEFAULTS);
