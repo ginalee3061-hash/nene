@@ -1,0 +1,1094 @@
+import { state, saveState, recordActivity } from '../store.js';
+import { playMechTick, playErrorBuzz, playCabinetPlace, speakPhrase } from '../audio.js';
+
+let vbState = {
+  view: 'cabinet', // 'cabinet' | 'select' | 'form' | 'placing' | 'recall' | 'typing'
+  menuOpen: false,
+  peekIndex: null,
+  recallIndex: 0,
+  typingIndex: 0,
+  typingPos: 0,
+  typingErrorIdx: -1,
+  typingLiftWordIdx: -1,
+  typingDone: false,
+  typingStage: 'typing', // 'typing' | 'pulse' | 'poster'
+  swipeEnterFrom: null, // 'left' | 'right' | null
+  draftType: 'camera',
+  draftTerm: '',
+  draftMeaning: '',
+  draftImage: ''
+};
+
+let placingTimer = null;
+let typingPosterTimer = null;
+let cleanupThreeFns = [];
+
+function registerCleanup(fn) {
+  if (typeof fn === 'function') cleanupThreeFns.push(fn);
+}
+
+function runAllCleanups() {
+  while (cleanupThreeFns.length) {
+    try { cleanupThreeFns.pop()(); } catch {}
+  }
+}
+
+export function renderVocab(main, { showToast, onJumpScenario }) {
+  if (placingTimer) {
+    clearTimeout(placingTimer);
+    placingTimer = null;
+  }
+  if (typingPosterTimer) {
+    clearTimeout(typingPosterTimer);
+    typingPosterTimer = null;
+  }
+  runAllCleanups();
+
+  if (vbState.view === 'select') {
+    renderSelectCollectible(main, showToast, onJumpScenario);
+  } else if (vbState.view === 'form') {
+    renderForm(main, showToast, onJumpScenario);
+  } else if (vbState.view === 'placing') {
+    renderPlacing(main, showToast, onJumpScenario);
+  } else if (vbState.view === 'recall') {
+    renderRecall(main, showToast, onJumpScenario);
+  } else if (vbState.view === 'quick-peek') {
+    renderQuickPeekFeed(main, showToast, onJumpScenario);
+  } else if (vbState.view === 'typing') {
+    renderTyping(main, showToast, onJumpScenario);
+  } else {
+    renderCabinet(main, showToast, onJumpScenario);
+  }
+}
+
+/* === COLLECTIBLE RENDERER USING REAL CAMERA1/CAMERA3 PHOTOS + LIVE LCD === */
+function renderCollectibleMarkup(item, { mode = 'upright' } = {}) {
+  const type = item?.collectibleType || 'camera';
+  const hasImg = Boolean(item?.imageDataUrl);
+  const screenContent = hasImg
+    ? `<img class="vb-screen-img" src="${item.imageDataUrl}" alt="vocab visual" />`
+    : `<div class="vb-screen-text">${escapeHtml(item?.term || 'VOCAB')}</div>`;
+
+  if (type === 'greencard') {
+    return `
+      <div class="vb-photo-greencard">
+        <img class="vb-gc-shell" src="./assets/greencard.png" alt="Green Card" />
+        <div class="vb-gc-face">${screenContent}</div>
+      </div>
+    `;
+  }
+
+  if (mode === 'angled') {
+    return `
+      <div class="vb-photo-cam">
+        <img class="vb-cam-shell" src="./assets/camera_cut.png" alt="复古相机" />
+        <div class="vb-cam-lcd">${screenContent}</div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="vb-photo-cam-upright">
+      <img class="vb-cam-shell" src="./assets/camera3_cut.png" alt="复古相机" />
+      <div class="vb-cam-lcd">${screenContent}</div>
+    </div>
+  `;
+}
+
+/* === THREE.JS HELPERS FOR RECALL MODE PILLAR + COLLECTIBLE === */
+function createScreenTexture(term, imageDataUrl) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 400;
+  const ctx = canvas.getContext('2d');
+
+  const drawText = () => {
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, '#FCF8EE');
+    grad.addColorStop(1, '#E6DEC9');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#24201C';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const text = String(term || 'Nene VOCAB');
+    const fontSize = text.length > 18 ? 34 : text.length > 10 ? 44 : 56;
+    ctx.font = `600 ${fontSize}px Georgia, "PingFang SC", serif`;
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 56);
+  };
+
+  drawText();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+
+  if (imageDataUrl) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const scale = Math.max(canvas.width / img.width, canvas.height / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      tex.needsUpdate = true;
+    };
+    img.src = imageDataUrl;
+  }
+  return tex;
+}
+
+function buildPillarMesh() {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd6, roughness: 0.72, metalness: 0.05 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xc9bfb3, roughness: 0.65, metalness: 0.08 });
+
+  const abacus = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.18, 1.35), stoneMat);
+  group.add(abacus);
+  const capital = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.56, 0.52, 24), trimMat);
+  capital.position.y = -0.34;
+  group.add(capital);
+
+  [-0.78, 0.78].forEach(vx => {
+    const vol = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.54, 18), stoneMat);
+    vol.rotation.x = Math.PI / 2;
+    vol.position.set(vx, -0.18, 0);
+    group.add(vol);
+  });
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.58, 2.3, 24), stoneMat);
+  shaft.position.y = -1.75;
+  group.add(shaft);
+
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2;
+    const flute = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.24, 8), trimMat);
+    flute.position.set(Math.cos(angle) * 0.54, -1.75, Math.sin(angle) * 0.54);
+    group.add(flute);
+  }
+  return group;
+}
+
+function buildRecallCollectibleMesh(type, term, imageDataUrl) {
+  const root = new THREE.Group();
+  const screenTex = createScreenTexture(term, imageDataUrl);
+
+  if (type === 'greencard') {
+    const gcTex = new THREE.TextureLoader().load('./assets/greencard.png');
+    const gcMat = new THREE.MeshStandardMaterial({ map: gcTex, transparent: true, alphaTest: 0.1, roughness: 0.55, metalness: 0.12 });
+    const screenMat = new THREE.MeshStandardMaterial({ map: screenTex, roughness: 0.3, emissive: 0x222018, emissiveIntensity: 0.18 });
+    const cardPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 2.05), gcMat);
+    root.add(cardPlane);
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.84), screenMat);
+    s.position.set(-0.06, 0.02, 0.03);
+    root.add(s);
+    return root;
+  }
+
+  // Camera textured with user's camera3_cut.png shell + live LCD screen
+  const camTex = new THREE.TextureLoader().load('./assets/camera3_cut.png');
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd8cec4, metalness: 0.72, roughness: 0.25 });
+  const frontMat = new THREE.MeshStandardMaterial({ map: camTex, roughness: 0.32, metalness: 0.28 });
+  const screenMat = new THREE.MeshStandardMaterial({ map: screenTex, roughness: 0.2, emissive: 0xfff4de, emissiveIntensity: 0.16 });
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.44, 1.98, 0.26), [
+    bodyMat, bodyMat, bodyMat, bodyMat, frontMat, bodyMat
+  ]);
+  root.add(box);
+
+  const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 1.12), screenMat);
+  lcd.position.set(0.32, 0.14, 0.136);
+  root.add(lcd);
+  return root;
+}
+
+function mountThreeScene(container, setupFn) {
+  if (!container || typeof THREE === 'undefined') return () => {};
+  const w = container.clientWidth || 320;
+  const h = container.clientHeight || 280;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 100);
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+
+  const amb = new THREE.AmbientLight(0xfff6ea, 0.78);
+  const key = new THREE.DirectionalLight(0xfff2dc, 1.15);
+  key.position.set(2.5, 4.2, 4.5);
+  const rim = new THREE.PointLight(0xff9b4a, 0.85, 12);
+  rim.position.set(-2.4, -1.8, 2.2);
+  scene.add(amb, key, rim);
+
+  const update = setupFn({ scene, camera, renderer, dom: renderer.domElement });
+  let rafId = 0;
+  const start = performance.now();
+  const loop = now => {
+    update?.((now - start) / 1000);
+    renderer.render(scene, camera);
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+
+  const cleanup = () => { cancelAnimationFrame(rafId); renderer.dispose(); };
+  registerCleanup(cleanup);
+  return cleanup;
+}
+
+/* === 1. CABINET WALL VIEW (柜子.jpg) === */
+function renderCabinet(main, showToast, onJumpScenario) {
+  const slots = Array.from({ length: 9 }, (_, i) => state.vocabItems[i] || null);
+  const peekItem = vbState.peekIndex !== null ? state.vocabItems[vbState.peekIndex] : null;
+
+  main.innerHTML = `
+    <div class="vb-cabinet-stage">
+      <span class="vb-cabinet-sign-text">Nene · 收藏柜</span>
+
+      <div class="vb-cabinet-grid">
+        ${slots.map((item, idx) => `
+          <div class="vb-niche" data-niche-idx="${idx}">
+            ${item ? `<div class="vb-niche-item-wrap">${renderCollectibleMarkup(item, { mode: 'angled' })}</div>` : ''}
+            <span class="vb-niche-num">${String(idx + 1).padStart(2, '0')}</span>
+          </div>
+        `).join('')}
+      </div>
+
+      ${vbState.menuOpen ? `<div class="vb-fab-backdrop" id="vb-fab-backdrop"></div>` : ''}
+
+      <div class="vb-fab-zone ${vbState.menuOpen ? 'menu-open' : ''}" id="vb-fab-zone">
+        <button class="vb-fab-option vb-fab-opt-1" id="vb-opt-peek" title="Quick Peek">
+          <span>窥</span>
+          <span class="vb-fab-option-label">Quick Peek</span>
+        </button>
+        <button class="vb-fab-option vb-fab-opt-2" id="vb-opt-recall" title="Recall Mode">
+          <span>忆</span>
+          <span class="vb-fab-option-label">Recall Mode</span>
+        </button>
+        <button class="vb-fab-option vb-fab-opt-3" id="vb-opt-typing" title="打字复习">
+          <span>键</span>
+          <span class="vb-fab-option-label">打字复习</span>
+        </button>
+
+        ${!vbState.menuOpen ? `<div class="vb-fab-hint">点按添加 · 长按复习</div>` : ''}
+        <button class="vb-fab-main" id="vb-fab-main" aria-label="添加或复习词汇">+</button>
+      </div>
+
+      ${peekItem ? renderQuickPeekModal(peekItem) : ''}
+    </div>
+  `;
+
+  main.querySelectorAll('[data-niche-idx]').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = Number(el.dataset.nicheIdx);
+      if (state.vocabItems[idx]) {
+        playMechTick(760, 0.025, 0.05);
+        vbState.peekIndex = idx;
+        vbState.view = 'quick-peek';
+        renderVocab(main, { showToast, onJumpScenario });
+      } else {
+        showToast('空柜格 · 轻点右下角红钮添加收藏品');
+      }
+    });
+  });
+
+  const fab = document.getElementById('vb-fab-main');
+  let pressTimer = null;
+  let didLongPress = false;
+
+  const startPress = e => {
+    if (e.button && e.button !== 0) return;
+    didLongPress = false;
+    fab.classList.add('pressing');
+    pressTimer = setTimeout(() => {
+      didLongPress = true;
+      fab.classList.remove('pressing');
+      playMechTick(540, 0.035, 0.08);
+      if (navigator.vibrate) navigator.vibrate(18);
+      vbState.menuOpen = !vbState.menuOpen;
+      renderVocab(main, { showToast, onJumpScenario });
+    }, 380);
+  };
+
+  const endPress = () => {
+    fab.classList.remove('pressing');
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+  };
+
+  fab.addEventListener('pointerdown', startPress);
+  fab.addEventListener('pointerup', () => {
+    endPress();
+    if (!didLongPress) {
+      if (vbState.menuOpen) {
+        vbState.menuOpen = false;
+        renderVocab(main, { showToast, onJumpScenario });
+      } else {
+        playMechTick(780, 0.024, 0.05);
+        vbState.view = 'select';
+        renderVocab(main, { showToast, onJumpScenario });
+      }
+    }
+  });
+  fab.addEventListener('pointerleave', endPress);
+  fab.addEventListener('pointercancel', endPress);
+  fab.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    endPress();
+    playMechTick(540, 0.035, 0.08);
+    vbState.menuOpen = true;
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  document.getElementById('vb-fab-backdrop')?.addEventListener('click', () => {
+    vbState.menuOpen = false;
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  document.getElementById('vb-opt-peek')?.addEventListener('click', () => {
+    playMechTick(780, 0.024, 0.05);
+    vbState.menuOpen = false;
+    vbState.peekIndex = 0;
+    vbState.view = 'quick-peek';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  document.getElementById('vb-opt-recall')?.addEventListener('click', () => {
+    playMechTick(780, 0.024, 0.05);
+    vbState.menuOpen = false;
+    vbState.recallIndex = 0;
+    vbState.view = 'recall';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  document.getElementById('vb-opt-typing')?.addEventListener('click', () => {
+    playMechTick(780, 0.024, 0.05);
+    vbState.menuOpen = false;
+    vbState.typingIndex = 0;
+    vbState.typingPos = 0;
+    vbState.typingErrorIdx = -1;
+    vbState.typingLiftWordIdx = -1;
+    vbState.typingDone = false;
+    vbState.typingStage = 'typing';
+    vbState.view = 'typing';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  bindQuickPeekEvents(main, showToast, onJumpScenario, peekItem);
+}
+
+/* === 2. 3D COLLECTIBLE SELECTOR (image_d320e2.png minimal swipe stage) === */
+function renderSelectCollectible(main, showToast, onJumpScenario) {
+  const previewItem = {
+    collectibleType: vbState.draftType,
+    term: vbState.draftType === 'camera' ? 'Nene CAM' : 'GREEN CARD',
+    imageDataUrl: ''
+  };
+  const enterClass = vbState.swipeEnterFrom === 'left'
+    ? 'enter-from-left'
+    : (vbState.swipeEnterFrom === 'right' ? 'enter-from-right' : '');
+  vbState.swipeEnterFrom = null;
+
+  main.innerHTML = `
+    <div class="vb-studio-stage">
+      <div class="vb-studio-top">
+        <button class="vb-studio-back" id="vb-sel-back">←</button>
+        <span class="vb-studio-index">${vbState.draftType === 'camera' ? '01 / 02' : '02 / 02'}</span>
+      </div>
+
+      <div class="vb-3d-inspect-stage" id="vb-inspect-stage">
+        <div class="vb-3d-inspect-obj ${enterClass}" id="vb-inspect-obj" style="width:${vbState.draftType === 'camera' ? '252px' : '190px'};">
+          ${renderCollectibleMarkup(previewItem, { mode: 'angled' })}
+        </div>
+      </div>
+
+      <div class="vb-swipe-cue">SWIPE 3D · TAP TO CUSTOMIZE</div>
+    </div>
+  `;
+
+  const stage = document.getElementById('vb-inspect-stage');
+  const obj = document.getElementById('vb-inspect-obj');
+  let rx = 6, ry = -8, dragging = false;
+  let startX = 0, startY = 0, lastX = 0, lastY = 0, totalDx = 0, totalDy = 0, animatingOut = false;
+
+  const applyTilt = (dx = 0) => {
+    const shift = dx * 0.65;
+    const swing = dx * 0.08;
+    obj.style.transform = `translateX(${shift}px) rotateX(${rx}deg) rotateY(${ry + swing}deg)`;
+  };
+
+  if (enterClass) {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        obj.classList.remove('enter-from-left', 'enter-from-right');
+        applyTilt(0);
+      });
+    });
+  } else {
+    applyTilt(0);
+  }
+
+  const onDown = e => {
+    if (animatingOut) return;
+    dragging = true;
+    startX = lastX = e.clientX;
+    startY = lastY = e.clientY;
+    totalDx = 0;
+    totalDy = 0;
+    obj.classList.add('dragging');
+  };
+
+  const onMove = e => {
+    if (!dragging || animatingOut) return;
+    totalDx = e.clientX - startX;
+    totalDy = e.clientY - startY;
+    ry = Math.max(-38, Math.min(38, ry + (e.clientX - lastX) * 0.34));
+    rx = Math.max(-28, Math.min(28, rx - (e.clientY - lastY) * 0.28));
+    lastX = e.clientX;
+    lastY = e.clientY;
+    applyTilt(totalDx);
+  };
+
+  const onUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    obj.classList.remove('dragging');
+
+    if (Math.abs(totalDx) > 55) {
+      animatingOut = true;
+      const dir = totalDx < 0 ? 'left' : 'right';
+      playMechTick(820, 0.025, 0.06);
+      obj.classList.add(dir === 'left' ? 'exit-left' : 'exit-right');
+      setTimeout(() => {
+        vbState.draftType = vbState.draftType === 'camera' ? 'greencard' : 'camera';
+        vbState.swipeEnterFrom = dir === 'left' ? 'right' : 'left';
+        renderSelectCollectible(main, showToast, onJumpScenario);
+      }, 280);
+      return;
+    }
+
+    if (Math.abs(totalDx) < 10 && Math.abs(totalDy) < 10) {
+      playMechTick(840, 0.025, 0.06);
+      vbState.draftTerm = '';
+      vbState.draftMeaning = '';
+      vbState.draftImage = '';
+      vbState.view = 'form';
+      renderVocab(main, { showToast, onJumpScenario });
+      return;
+    }
+
+    applyTilt(0);
+  };
+
+  stage.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  registerCleanup(() => {
+    stage.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  });
+
+  document.getElementById('vb-sel-back').addEventListener('click', () => {
+    vbState.view = 'cabinet';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+}
+
+/* === 3. CUSTOMIZE FORM === */
+function renderForm(main, showToast, onJumpScenario) {
+  main.innerHTML = `
+    <div class="vb-studio-stage">
+      <div class="vb-studio-top">
+        <button class="vb-studio-back" id="vb-form-back">← 重选收藏品</button>
+        <span style="font-size:12px;color:rgba(244,242,234,0.72);">
+          ${vbState.draftType === 'camera' ? '复古相机' : 'Green Card'} · 定制内容
+        </span>
+      </div>
+
+      <div class="vb-form-wrap">
+        <div>
+          <label class="vb-form-label" for="vb-input-term">词汇/短语</label>
+          <input class="vb-form-input" id="vb-input-term" type="text" placeholder="例如：put the dressing on the side" value="${escapeHtml(vbState.draftTerm)}" />
+        </div>
+
+        <div>
+          <label class="vb-form-label" for="vb-input-meaning">翻译</label>
+          <input class="vb-form-input" id="vb-input-meaning" type="text" placeholder="例如：把沙拉酱单独放在旁边" value="${escapeHtml(vbState.draftMeaning)}" />
+        </div>
+
+        <div>
+          <label class="vb-form-label">图片（可选，有图时优先显示在屏幕上）</label>
+          <div style="display:flex;align-items:center;gap:14px;">
+            <label class="vb-upload-square" for="vb-input-img">
+              ${vbState.draftImage ? `<img src="${vbState.draftImage}" alt="preview" />` : '+'}
+            </label>
+            <input id="vb-input-img" type="file" accept="image/*" style="display:none;" />
+            ${vbState.draftImage
+              ? `<button class="vb-studio-back" id="vb-clear-img" type="button">移除图片</button>`
+              : `<span style="font-size:12px;color:rgba(244,242,234,0.62);">未添加图片时屏幕将展示词汇文字</span>`}
+          </div>
+        </div>
+
+        <button class="vb-confirm-btn" id="vb-form-confirm">确认放入 1 号柜子</button>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('vb-form-back').addEventListener('click', () => {
+    vbState.view = 'select';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  const termEl = document.getElementById('vb-input-term');
+  const meaningEl = document.getElementById('vb-input-meaning');
+  termEl.addEventListener('input', () => { vbState.draftTerm = termEl.value; });
+  meaningEl.addEventListener('input', () => { vbState.draftMeaning = meaningEl.value; });
+
+  document.getElementById('vb-input-img').addEventListener('change', e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      vbState.draftImage = String(reader.result || '');
+      renderForm(main, showToast, onJumpScenario);
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('vb-clear-img')?.addEventListener('click', () => {
+    vbState.draftImage = '';
+    renderForm(main, showToast, onJumpScenario);
+  });
+
+  document.getElementById('vb-form-confirm').addEventListener('click', () => {
+    const term = termEl.value.trim();
+    const meaning = meaningEl.value.trim();
+    if (!term || !meaning) {
+      showToast('请先填写词汇/短语和翻译');
+      return;
+    }
+
+    const firstDlg = state.scenarios?.[0]?.dialogues?.[0];
+    const relatedDialogue = firstDlg
+      ? `${state.scenarios[0].title} · "${firstDlg.userReply}"`
+      : '日常自由收录';
+
+    const newItem = {
+      id: `vb_${Date.now()}`,
+      category: term.includes(' ') ? 'Phrases' : 'Words',
+      term,
+      reading: '',
+      speechLang: state.language === 'ja' ? 'ja-JP' : state.language === 'ko' ? 'ko-KR' : 'en-US',
+      meaning,
+      relatedDialogue,
+      example: '',
+      note: vbState.draftImage ? '已附带记忆图片' : '纯文字屏幕定制',
+      collectibleType: vbState.draftType,
+      imageDataUrl: vbState.draftImage || ''
+    };
+
+    state.vocabItems.unshift(newItem);
+    saveState();
+    recordActivity('save_word', `收藏词汇 · ${term}`, 2);
+    playCabinetPlace();
+
+    vbState.view = 'placing';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+}
+
+/* === 4. 3D PLACING INTO #1 CABINET ZOOM (uses camera3_cut.png) === */
+function renderPlacing(main, showToast, onJumpScenario) {
+  const item = state.vocabItems[0];
+  main.innerHTML = `
+    <div class="vb-placing-stage" id="vb-placing-stage">
+      <div class="vb-placing-obj">
+        ${renderCollectibleMarkup(item, { mode: 'angled' })}
+      </div>
+      <div style="margin-top:20px;font-size:13.5px;color:rgba(255,235,210,0.9);letter-spacing:0.04em;background:rgba(20,10,5,0.62);padding:7px 15px;border-radius:20px 6px 20px 20px;">
+        已定制并放入 1 号展示柜 · 轻点跳过
+      </div>
+    </div>
+  `;
+
+  const finish = () => {
+    if (placingTimer) { clearTimeout(placingTimer); placingTimer = null; }
+    vbState.view = 'cabinet';
+    renderVocab(main, { showToast, onJumpScenario });
+  };
+
+  placingTimer = setTimeout(finish, 1900);
+  document.getElementById('vb-placing-stage').addEventListener('click', finish);
+}
+
+/* === 5. RECALL MODE: 红色窗帘.jpg + 3D PILLAR & COLLECTIBLE === */
+function renderRecall(main, showToast, onJumpScenario) {
+  const item = state.vocabItems[vbState.recallIndex] || state.vocabItems[0];
+  if (!item) {
+    vbState.view = 'cabinet';
+    renderCabinet(main, showToast, onJumpScenario);
+    return;
+  }
+
+  main.innerHTML = `
+    <div class="vb-recall-stage">
+      <div class="vb-recall-top">
+        <button class="vb-studio-back" id="vb-recall-back">← 返回柜子</button>
+        <span style="font-size:11.5px;letter-spacing:0.12em;color:rgba(255,220,220,0.75);">RECALL MODE · 3D</span>
+      </div>
+
+      <div class="vb-recall-info" style="gap:18px;">
+        <div class="vb-shimmer-block vb-shimmer-1">
+          <div style="font-size:10px;letter-spacing:0.16em;color:rgba(255,210,208,0.62);text-transform:uppercase;margin-bottom:4px;">词汇 · 翻译</div>
+          <div style="font-family:var(--font-serif);font-size:25px;line-height:1.18;color:#FFFDF8;margin-bottom:5px;">${escapeHtml(item.term)}</div>
+          <div style="font-size:15px;font-weight:500;color:#F3DF89;">${escapeHtml(item.meaning)}</div>
+        </div>
+
+        <div class="vb-shimmer-block vb-shimmer-2">
+          <div style="font-size:10px;letter-spacing:0.16em;color:rgba(255,210,208,0.56);text-transform:uppercase;margin-bottom:4px;">相关对话</div>
+          <div style="font-size:13px;line-height:1.55;color:rgba(255,245,238,0.82);">
+            ${escapeHtml(item.relatedDialogue || '暂无关联对话记录')}
+          </div>
+        </div>
+
+        <div class="vb-shimmer-block vb-shimmer-3">
+          <div style="font-size:10px;letter-spacing:0.16em;color:rgba(255,210,208,0.52);text-transform:uppercase;margin-bottom:5px;">线索</div>
+          ${item.imageDataUrl
+            ? `<img src="${item.imageDataUrl}" alt="memory" style="width:120px;height:78px;object-fit:cover;border-radius:10px;margin-bottom:6px;box-shadow:0 8px 18px rgba(0,0,0,0.45);" />`
+            : ''}
+          <div style="font-size:12px;color:rgba(255,240,234,0.62);">${escapeHtml(item.note || '屏幕呈现文字记忆线索')}</div>
+        </div>
+      </div>
+
+      <div class="vb-recall-three" id="vb-recall-three"></div>
+
+      <div class="vb-recall-footer">
+        <button class="vb-studio-back" id="vb-recall-speak">▶ 朗读</button>
+        <button class="vb-studio-back" id="vb-recall-next">下一条</button>
+        <button class="vb-confirm-btn" id="vb-recall-done" style="margin-top:0;height:34px;padding:0 14px;font-size:12.5px;">完成回忆</button>
+      </div>
+    </div>
+  `;
+
+  mountThreeScene(document.getElementById('vb-recall-three'), ({ scene, camera, dom }) => {
+    camera.position.set(0, 0.25, 5.2);
+    camera.lookAt(0, -0.35, 0);
+
+    const assembly = new THREE.Group();
+    const pillar = buildPillarMesh();
+    pillar.position.set(0, -0.68, 0);
+    assembly.add(pillar);
+
+    const collectible = buildRecallCollectibleMesh(item.collectibleType || 'camera', item.term, item.imageDataUrl);
+    collectible.position.set(0, 0.42, 0.08);
+    collectible.scale.set(0.86, 0.86, 0.86);
+    assembly.add(collectible);
+
+    assembly.position.set(3.2, 0, 0);
+    scene.add(assembly);
+
+    let dragTiltY = -0.14;
+    let dragging = false;
+    let sx = 0;
+    const onDown = e => { dragging = true; sx = e.clientX; };
+    const onMove = e => {
+      if (!dragging) return;
+      dragTiltY = Math.max(-0.75, Math.min(0.65, dragTiltY + (e.clientX - sx) * 0.01));
+      sx = e.clientX;
+    };
+    const onUp = () => { dragging = false; };
+    dom.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    registerCleanup(() => {
+      dom.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    });
+
+    return t => {
+      const p = Math.min(1, t / 1.05);
+      const ease = 1 - Math.pow(1 - p, 3);
+      assembly.position.x = 3.2 + (0.78 - 3.2) * ease;
+      assembly.rotation.y += (dragTiltY - assembly.rotation.y) * 0.12;
+      collectible.position.y = 0.42 + Math.sin(t * 1.8) * 0.025;
+    };
+  });
+
+  document.getElementById('vb-recall-back').addEventListener('click', () => {
+    vbState.view = 'cabinet';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  document.getElementById('vb-recall-speak').addEventListener('click', () => {
+    speakPhrase(item.term, item.speechLang || 'en-US', showToast);
+  });
+
+  document.getElementById('vb-recall-next').addEventListener('click', () => {
+    playMechTick(760, 0.024, 0.05);
+    vbState.recallIndex = (vbState.recallIndex + 1) % state.vocabItems.length;
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  document.getElementById('vb-recall-done').addEventListener('click', () => {
+    recordActivity('vocab_review', `Recall 回忆 · ${item.term}`, 3);
+    showToast('已完成 Recall 回忆（计入今日打卡）');
+    vbState.view = 'cabinet';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+}
+
+
+/* === 6B. SHORT-VIDEO VERTICAL QUICK PEEK FEED === */
+function renderQuickPeekFeed(main, showToast, onJumpScenario) {
+  const items = state.vocabItems;
+  if (!items.length) {
+    vbState.view = 'cabinet';
+    renderCabinet(main, showToast, onJumpScenario);
+    return;
+  }
+
+  main.innerHTML = `
+    <div class="vb-reels-stage">
+      <div class="vb-reels-topbar">
+        <button class="vb-studio-back" id="vb-reels-back">← 返回柜子</button>
+        <span style="font-size:11.5px;letter-spacing:0.12em;color:rgba(250,247,240,0.68);">QUICK PEEK · 上下滑动</span>
+      </div>
+
+      <div class="vb-reels-feed" id="vb-reels-feed">
+        ${items.map((item, idx) => `
+          <section class="vb-reel-slide" data-reel-idx="${idx}">
+            <div class="vb-reel-visual">
+              <div class="vb-reel-obj" style="width:${item.collectibleType === 'greencard' ? '176px' : '228px'};">
+                ${renderCollectibleMarkup(item, { mode: 'angled' })}
+              </div>
+            </div>
+
+            <div class="vb-reel-meta">
+              <div style="font-size:10.5px;letter-spacing:0.14em;color:rgba(243,223,137,0.78);margin-bottom:6px;">
+                #${String(idx + 1).padStart(2, '0')} · ${escapeHtml(item.category || 'VOCAB')}
+              </div>
+              <div style="font-family:var(--font-serif);font-size:26px;line-height:1.22;color:#FFFDF8;margin-bottom:6px;">
+                ${escapeHtml(item.term)}
+              </div>
+              <div style="font-size:15px;color:#F3DF89;margin-bottom:10px;">
+                ${escapeHtml(item.meaning)}
+              </div>
+              <div style="font-size:12.5px;line-height:1.5;color:rgba(255,250,240,0.72);">
+                ${escapeHtml(item.relatedDialogue || item.note || '')}
+              </div>
+            </div>
+
+            <div class="vb-reel-rail">
+              <button class="vb-rail-btn" data-reel-speak="${idx}" title="朗读">▶</button>
+              <button class="vb-rail-btn" data-reel-recall="${idx}" title="进入 Recall Mode">忆</button>
+              <button class="vb-rail-btn" data-reel-review="${idx}" title="打卡复习">✓</button>
+            </div>
+          </section>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  const feed = document.getElementById('vb-reels-feed');
+  if (vbState.peekIndex && feed.children[vbState.peekIndex]) {
+    feed.children[vbState.peekIndex].scrollIntoView();
+  }
+
+  document.getElementById('vb-reels-back').addEventListener('click', () => {
+    vbState.peekIndex = null;
+    vbState.view = 'cabinet';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  main.querySelectorAll('[data-reel-speak]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const it = items[Number(btn.dataset.reelSpeak)];
+      if (it) speakPhrase(it.term, it.speechLang || 'en-US', showToast);
+    });
+  });
+
+  main.querySelectorAll('[data-reel-recall]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vbState.recallIndex = Number(btn.dataset.reelRecall);
+      vbState.peekIndex = null;
+      vbState.view = 'recall';
+      renderVocab(main, { showToast, onJumpScenario });
+    });
+  });
+
+  main.querySelectorAll('[data-reel-review]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const it = items[Number(btn.dataset.reelReview)];
+      if (it) {
+        recordActivity('vocab_review', `Quick Peek · ${it.term}`, 2);
+        playMechTick(840, 0.024, 0.05);
+        showToast('已标记复习（计入今日打卡）');
+      }
+    });
+  });
+}
+
+/* === 6. QUICK PEEK 3D MODAL === */
+function renderQuickPeekModal(item) {
+  return `
+    <div class="vb-peek-backdrop" id="vb-peek-backdrop">
+      <div class="vb-peek-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:600;color:#7A6A58;">QUICK PEEK · #${String(vbState.peekIndex + 1).padStart(2, '0')}</span>
+          <button id="vb-peek-close" style="border:none;background:transparent;font-size:18px;cursor:pointer;">✕</button>
+        </div>
+        <div class="vb-peek-stage" id="vb-peek-stage">
+          <div class="vb-3d-inspect-obj" id="vb-peek-obj" style="width:${item.collectibleType === 'greencard' ? '110px' : '155px'};">
+            ${renderCollectibleMarkup(item, { mode: 'angled' })}
+          </div>
+        </div>
+        <div style="font-family:var(--font-serif);font-size:21px;margin-bottom:4px;">${escapeHtml(item.term)}</div>
+        <div style="font-size:14.5px;color:#4B3E31;margin-bottom:10px;">${escapeHtml(item.meaning)}</div>
+        <div style="background:rgba(120,95,70,0.08);border-radius:10px;padding:10px;font-size:12.5px;line-height:1.45;color:#52463A;margin-bottom:14px;">
+          ${escapeHtml(item.relatedDialogue || item.note || '已收录至展示柜')}
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <button class="audio-btn" id="vb-peek-speak">▶ 朗读</button>
+          <button class="vintage-btn" id="vb-peek-recall">进入 Recall Mode</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindQuickPeekEvents(main, showToast, onJumpScenario, peekItem) {
+  if (!peekItem) return;
+
+  const stage = document.getElementById('vb-peek-stage');
+  const obj = document.getElementById('vb-peek-obj');
+  if (stage && obj) {
+    let rx = 5, ry = -8, dragging = false, sx = 0, sy = 0;
+    const apply = () => { obj.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`; };
+    apply();
+    stage.addEventListener('pointerdown', e => { dragging = true; sx = e.clientX; sy = e.clientY; });
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      ry = Math.max(-36, Math.min(36, ry + (e.clientX - sx) * 0.35));
+      rx = Math.max(-28, Math.min(28, rx - (e.clientY - sy) * 0.3));
+      sx = e.clientX; sy = e.clientY;
+      apply();
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+  }
+
+  const close = () => {
+    vbState.peekIndex = null;
+    renderVocab(main, { showToast, onJumpScenario });
+  };
+  document.getElementById('vb-peek-backdrop')?.addEventListener('click', e => {
+    if (e.target.id === 'vb-peek-backdrop') close();
+  });
+  document.getElementById('vb-peek-close')?.addEventListener('click', close);
+  document.getElementById('vb-peek-speak')?.addEventListener('click', () => {
+    speakPhrase(peekItem.term, peekItem.speechLang || 'en-US', showToast);
+  });
+  document.getElementById('vb-peek-recall')?.addEventListener('click', () => {
+    vbState.recallIndex = vbState.peekIndex;
+    vbState.peekIndex = null;
+    vbState.view = 'recall';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+}
+
+/* === 7. LUXURY FULL-BLEED EDITORIAL TYPING SCREEN & POSTER === */
+function formatEditorialWords(text) {
+  const tokens = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (tokens.length <= 1) {
+    return `<span class="vb-poster-italic">${escapeHtml(text)}</span>`;
+  }
+  return tokens.map((w, i) => (
+    i % 3 === 1
+      ? `<span class="vb-poster-italic">${escapeHtml(w)}</span>`
+      : escapeHtml(w)
+  )).join(' ');
+}
+
+function renderTyping(main, showToast, onJumpScenario) {
+  const item = state.vocabItems[vbState.typingIndex] || state.vocabItems[0];
+  if (!item) {
+    vbState.view = 'cabinet';
+    renderCabinet(main, showToast, onJumpScenario);
+    return;
+  }
+
+  const target = item.term;
+  const words = target.split(/(\s+)/);
+  let globalIdx = 0;
+  let wordCounter = 0;
+
+  const phraseHtml = words.map(token => {
+    if (/^\s+$/.test(token)) {
+      const idx = globalIdx;
+      globalIdx += token.length;
+      const isCursorHere = !vbState.typingDone && vbState.typingPos === idx;
+      return `<span class="vb-char ${idx < vbState.typingPos ? 'typed' : 'untyped'}">${isCursorHere ? '<span class="vb-caret"></span>' : ''}&nbsp;</span>`;
+    }
+    const thisWordIdx = wordCounter++;
+    const liftClass = vbState.typingLiftWordIdx === thisWordIdx ? 'word-lift' : '';
+    const charsHtml = Array.from(token).map(ch => {
+      const idx = globalIdx++;
+      const isTyped = idx < vbState.typingPos;
+      const isErr = vbState.typingErrorIdx === idx;
+      const isCursor = !vbState.typingDone && vbState.typingPos === idx;
+      return `${isCursor ? '<span class="vb-caret"></span>' : ''}<span class="vb-char ${isTyped ? 'typed' : 'untyped'} ${isErr ? 'error-shake' : ''}">${escapeHtml(ch)}</span>`;
+    }).join('');
+    return `<span class="vb-word ${liftClass}">${charsHtml}</span>`;
+  }).join('');
+
+  const isPoster = vbState.typingDone && vbState.typingStage === 'poster';
+  const isPulse = vbState.typingDone && vbState.typingStage === 'pulse';
+  const numStr = String(vbState.typingIndex + 1).padStart(2, '0');
+
+  const centerMarkup = isPoster ? `
+    <div class="vb-poster-wrap">
+      <div class="vb-poster-kicker">NENE ARCHIVE · SPECIMEN NO.${numStr}</div>
+      <div class="vb-poster-head-lines">${formatEditorialWords(item.term)}</div>
+
+      <div class="vb-poster-flank-grid">
+        <div class="vb-poster-flank-left">
+          <div>${escapeHtml(item.meaning)}</div>
+          <div class="vb-poster-italic" style="margin-top:6px;">${escapeHtml(item.category || 'VOCAB')}</div>
+          <div style="font-size:10.5px;opacity:0.62;margin-top:4px;">NENE STUDIO</div>
+        </div>
+
+        <div class="vb-poster-centerpiece" style="width:${item.collectibleType === 'greencard' ? '106px' : '128px'};">
+          ${renderCollectibleMarkup(item, { mode: 'angled' })}
+        </div>
+
+        <div class="vb-poster-flank-right">
+          <div>${escapeHtml(item.relatedDialogue || item.note || 'Daily Specimen')}</div>
+          <div class="vb-poster-italic" style="margin-top:6px;">TYPED · ${new Date().toISOString().slice(0, 10)}</div>
+          <div style="font-size:10.5px;opacity:0.62;margin-top:4px;">CHECKED IN</div>
+        </div>
+      </div>
+
+      <div class="vb-poster-foot-lines">
+        <span class="vb-poster-italic">${escapeHtml(state.nickname || 'Learner')}</span> · ${escapeHtml(item.term)}
+      </div>
+      <div class="vb-poster-monogram">N</div>
+    </div>
+  ` : `
+    <div class="vb-typing-canvas">
+      <div class="vb-typing-meaning">${escapeHtml(item.meaning)}</div>
+      <div class="vb-typing-phrase ${isPulse ? 'pulse-phase' : ''}" id="vb-typing-phrase">
+        ${phraseHtml}
+      </div>
+      <div style="margin-top:18px;font-family:var(--font-mono);font-size:11px;letter-spacing:0.06em;color:rgba(255,250,238,0.48);">
+        ${isPulse ? 'COMPOSING ARCHIVE POSTER...' : 'TYPE DIRECTLY · ERRORS OFFSET'}
+      </div>
+    </div>
+  `;
+
+  main.innerHTML = `
+    <div class="vb-typing-stage ${isPoster ? 'is-poster' : ''}" id="vb-typing-stage">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <button class="vb-studio-back" id="vb-typing-back">← 返回柜子</button>
+        <span class="vb-studio-index">TYPING · ${vbState.typingIndex + 1} / ${state.vocabItems.length}</span>
+      </div>
+
+      ${centerMarkup}
+
+      <input class="vb-typing-hidden-input" id="vb-typing-hidden" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <button class="vb-studio-back" id="vb-typing-speak">▶ 听发音</button>
+        <button class="vb-confirm-btn" id="vb-typing-next" style="margin-top:0;height:38px;padding:0 18px;font-size:12px;">下一句 →</button>
+      </div>
+    </div>
+  `;
+
+  const hiddenInput = document.getElementById('vb-typing-hidden');
+  if (!vbState.typingDone) hiddenInput.focus();
+
+  document.getElementById('vb-typing-stage').addEventListener('click', e => {
+    if (!vbState.typingDone && !e.target.closest('button')) hiddenInput.focus();
+  });
+
+  document.getElementById('vb-typing-back').addEventListener('click', () => {
+    vbState.view = 'cabinet';
+    renderVocab(main, { showToast, onJumpScenario });
+  });
+
+  document.getElementById('vb-typing-speak').addEventListener('click', () => {
+    speakPhrase(item.term, item.speechLang || 'en-US', showToast);
+    if (!vbState.typingDone) hiddenInput.focus();
+  });
+
+  document.getElementById('vb-typing-next').addEventListener('click', () => {
+    if (typingPosterTimer) { clearTimeout(typingPosterTimer); typingPosterTimer = null; }
+    vbState.typingIndex = (vbState.typingIndex + 1) % state.vocabItems.length;
+    vbState.typingPos = 0;
+    vbState.typingErrorIdx = -1;
+    vbState.typingLiftWordIdx = -1;
+    vbState.typingDone = false;
+    vbState.typingStage = 'typing';
+    renderTyping(main, showToast, onJumpScenario);
+  });
+
+  hiddenInput.addEventListener('input', () => {
+    if (vbState.typingDone) { hiddenInput.value = ''; return; }
+    const val = hiddenInput.value;
+    hiddenInput.value = '';
+    if (!val) return;
+
+    const typedChar = val[val.length - 1];
+    const expectedChar = target[vbState.typingPos];
+    if (!expectedChar) return;
+
+    if (typedChar.toLowerCase() === expectedChar.toLowerCase()) {
+      playMechTick(900, 0.018, 0.045);
+      const prevChar = target[vbState.typingPos];
+      vbState.typingPos++;
+      vbState.typingErrorIdx = -1;
+
+      if (prevChar === ' ' || vbState.typingPos === target.length) {
+        const upTo = target.slice(0, vbState.typingPos).trim().split(/\s+/).length - 1;
+        vbState.typingLiftWordIdx = Math.max(0, upTo);
+      }
+
+      if (vbState.typingPos >= target.length) {
+        vbState.typingDone = true;
+        vbState.typingStage = 'pulse';
+        playCabinetPlace();
+        recordActivity('vocab_review', `打字排版 · ${item.term}`, 3);
+        renderTyping(main, showToast, onJumpScenario);
+        typingPosterTimer = setTimeout(() => {
+          typingPosterTimer = null;
+          if (vbState.view === 'typing' && vbState.typingDone) {
+            vbState.typingStage = 'poster';
+            renderTyping(main, showToast, onJumpScenario);
+          }
+        }, 560);
+        return;
+      }
+      renderTyping(main, showToast, onJumpScenario);
+    } else {
+      playErrorBuzz();
+      vbState.typingErrorIdx = vbState.typingPos;
+      renderTyping(main, showToast, onJumpScenario);
+      setTimeout(() => {
+        if (vbState.typingErrorIdx !== -1) {
+          vbState.typingErrorIdx = -1;
+          renderTyping(main, showToast, onJumpScenario);
+        }
+      }, 280);
+    }
+  });
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
