@@ -1,4 +1,4 @@
-import { state, saveState, recordActivity } from '../store.js';
+import { state, saveState, recordActivity, markStudyStart } from '../store.js';
 import { playMechTick, speakPhrase } from '../audio.js';
 
 let scState = {
@@ -10,12 +10,15 @@ let scState = {
   longPressCatId: null,
   cardJiggleMode: false,
   swipedCatId: null,
+  swipeDir: null, // 'left' | 'right' | null
   editingCatId: null,
-  editingDlgId: null,
   detailBlurred: true,
   deepMode: false,
+  deepUserDraft: '',
+  deepRevealRef: false,
   historyOpen: false,
-  detailEditing: false
+  detailEditing: false,
+  noteModal: null // { catId, dlgId|null, partnerText, userReply, step: 'edit'|'extract', candidates: [], selectedTerm: '', meaning: '' }
 };
 
 export function renderScenario(main, { showToast }) {
@@ -41,12 +44,28 @@ export function openRandomScenario(main, showToast) {
     scState.view = 'detail';
     scState.detailBlurred = true;
     scState.deepMode = false;
+    scState.deepUserDraft = '';
+    scState.deepRevealRef = false;
     scState.historyOpen = false;
     scState.detailEditing = false;
   } else {
     scState.view = 'home';
   }
+  markStudyStart();
   renderScenario(main, { showToast });
+}
+
+function preserveScrollRender(main, renderFn) {
+  const homeScroll = main.querySelector('.sc-home-wrap')?.scrollTop ?? 0;
+  const listScroll = main.querySelector('.sc-png-cat-list')?.scrollTop ?? 0;
+  const hScroll = main.querySelector('.sc-dlg-hscroll')?.scrollLeft ?? 0;
+  renderFn();
+  const nextHome = main.querySelector('.sc-home-wrap');
+  const nextList = main.querySelector('.sc-png-cat-list');
+  const nextH = main.querySelector('.sc-dlg-hscroll');
+  if (nextHome) nextHome.scrollTop = homeScroll;
+  if (nextList) nextList.scrollTop = listScroll;
+  if (nextH) nextH.scrollLeft = hScroll;
 }
 
 function getFilteredCategories() {
@@ -61,8 +80,57 @@ function getFilteredCategories() {
   );
 }
 
+function getSearchMatches() {
+  const q = scState.searchQuery.trim().toLowerCase();
+  if (!q) return [];
+  const matches = [];
+  state.scenarios.forEach(cat => {
+    cat.dialogues.forEach(dlg => {
+      if (
+        cat.title.toLowerCase().includes(q) ||
+        dlg.partnerText.toLowerCase().includes(q) ||
+        dlg.userReply.toLowerCase().includes(q)
+      ) {
+        matches.push({ cat, dlg });
+      }
+    });
+  });
+  return matches;
+}
+
+function highlightMatch(text, query) {
+  const raw = String(text ?? '');
+  const q = String(query ?? '').trim();
+  if (!q) return escapeHtml(raw);
+  const idx = raw.toLowerCase().indexOf(q.toLowerCase());
+  if (idx === -1) return escapeHtml(raw);
+  const before = raw.slice(0, idx);
+  const match = raw.slice(idx, idx + q.length);
+  const after = raw.slice(idx + q.length);
+  return `${escapeHtml(before)}<mark class="sc-search-hl">${escapeHtml(match)}</mark>${highlightMatch(after, q)}`;
+}
+
+function extractCandidatePhrases(text) {
+  const cleaned = String(text || '').trim();
+  if (!cleaned) return [];
+  const words = cleaned.replace(/[.,!?;:"'()（）？！，。]/g, ' ').split(/\s+/).filter(Boolean);
+  const candidates = [];
+  if (words.length >= 3) {
+    for (let i = 0; i <= Math.min(words.length - 3, 4); i++) {
+      candidates.push(words.slice(i, i + 3).join(' '));
+    }
+  }
+  words.filter(w => w.length >= 4).slice(0, 5).forEach(w => {
+    if (!candidates.includes(w)) candidates.push(w);
+  });
+  if (!candidates.length && cleaned) candidates.push(cleaned);
+  return candidates.slice(0, 6);
+}
+
 function renderHome(main, showToast) {
+  const q = scState.searchQuery.trim();
   const cats = getFilteredCategories();
+  const searchMatches = getSearchMatches();
   const isExp = Boolean(scState.editModalOpen);
   const isLong = isExp && Boolean(scState.longPressCatId);
 
@@ -73,14 +141,33 @@ function renderHome(main, showToast) {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BFC7AC" stroke-width="2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.35-4.35"></path>
         </svg>
-        <input id="sc-search-input" type="text" placeholder="搜索场景或句子..." value="${escapeHtml(scState.searchQuery)}" />
+        <input id="sc-search-input" type="text" placeholder="搜索场景、台词或关键词..." value="${escapeHtml(scState.searchQuery)}" />
         ${scState.searchQuery ? `<button class="sc-search-clear" id="sc-search-clear">✕</button>` : ''}
       </div>
+
+      ${q ? `
+        <div class="sc-search-results">
+          ${searchMatches.length ? searchMatches.map(({ cat, dlg }) => `
+            <div class="sc-search-card" data-search-cat="${cat.id}" data-search-dlg="${dlg.id}">
+              <div class="sc-search-cat-tag">${highlightMatch(cat.title, q)}</div>
+              <div style="font-size:13px;color:#27272A;line-height:1.5;margin-bottom:5px;">
+                <strong>A:</strong> ${highlightMatch(dlg.partnerText, q)}
+              </div>
+              <div style="font-size:13px;color:#52525B;line-height:1.5;">
+                <strong>You:</strong> ${highlightMatch(dlg.userReply, q)}
+              </div>
+            </div>
+          `).join('') : `<div style="color:#5D6153;font-size:13px;text-align:center;padding:14px 0;">未找到包含「${escapeHtml(q)}」的对话便签</div>`}
+        </div>
+      ` : ''}
 
       <div class="sc-png-folder-wrap ${isExp ? 'is-expanded' : ''} ${isLong ? 'longpress-mode' : ''}" id="sc-folder-card">
         <div class="sc-folder-tab"></div>
 
         <div class="sc-expand-bar">
+          <span style="font-family:var(--font-mono);font-size:10px;color:${isLong ? 'rgba(255,255,255,0.6)' : '#8D8378'};margin-right:auto;">
+            ${isLong ? '点击便签可放大编辑' : '双击展开 · 右滑改名 · 左滑删除'}
+          </span>
           <button id="sc-close-expand-btn" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:${isLong ? '#F7F5EE' : '#7A7167'};">✕</button>
         </div>
 
@@ -88,20 +175,22 @@ function renderHome(main, showToast) {
           ${cats.length ? cats.map(cat => {
             const isActiveLong = isLong && scState.longPressCatId === cat.id;
             const dimmed = isLong && !isActiveLong;
-            const swiped = scState.swipedCatId === cat.id;
+            const swipedLeft = scState.swipedCatId === cat.id && scState.swipeDir === 'left';
+            const swipedRight = scState.swipedCatId === cat.id && scState.swipeDir === 'right';
             const isRenaming = isExp && scState.editingCatId === cat.id;
 
             return `
               <div class="sc-swipe-wrap ${dimmed ? 'dimmed' : ''}" data-swipe-cat="${cat.id}">
+                <button class="sc-swipe-edit" data-edit-cat-title="${cat.id}" title="编辑题目">✎</button>
                 <button class="sc-swipe-del" data-del-cat="${cat.id}" title="删除类别">
                   <img src="./assets/delete_icon.png" alt="删除" />
                 </button>
-                <div class="sc-swipe-foreground ${swiped ? 'swiped' : ''}" data-fg-cat="${cat.id}">
+                <div class="sc-swipe-foreground ${swipedLeft ? 'swiped' : ''} ${swipedRight ? 'swiped-right' : ''}" data-fg-cat="${cat.id}">
                   <button class="sc-png-cat-row" data-cat-id="${cat.id}">
                     ${isRenaming ? `
                       <input class="sc-inline-cat-input" id="sc-cat-rename-input" value="${escapeHtml(cat.title)}" />
                     ` : `
-                      <span class="sc-png-cat-title" data-rename-cat="${cat.id}">${escapeHtml(cat.title)}</span>
+                      <span class="sc-png-cat-title">${escapeHtml(cat.title)}</span>
                     `}
                     <span class="sc-png-cat-badge">${String(cat.dialogues.length).padStart(2, '0')}</span>
                   </button>
@@ -114,7 +203,7 @@ function renderHome(main, showToast) {
 
         <div class="sc-expand-footer" style="border-top:1px solid ${isLong ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)'};">
           ${isLong ? `
-            <button id="sc-toggle-jiggle-btn" class="sc-icon-pill-btn green" title="${scState.cardJiggleMode ? '完成编辑' : '编辑便签'}">
+            <button id="sc-toggle-jiggle-btn" class="sc-icon-pill-btn green" title="${scState.cardJiggleMode ? '完成编辑' : '删除/整理便签'}">
               ${scState.cardJiggleMode
                 ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>`
                 : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`}
@@ -135,6 +224,8 @@ function renderHome(main, showToast) {
           <img src="./assets/对话文件夹按钮.png" alt="编辑场景" />
         </button>
       </div>
+
+      ${scState.noteModal ? renderNoteModal() : ''}
     </div>
   `;
 
@@ -144,36 +235,24 @@ function renderHome(main, showToast) {
 function renderHorizontalDialogues(cat) {
   return `
     <div class="sc-dlg-hscroll" id="sc-dlg-hscroll">
-      ${cat.dialogues.map((dlg, idx) => {
-        const isEditingThis = scState.editingDlgId === dlg.id;
-        return `
-          <div class="sc-dlg-mini-card ${scState.cardJiggleMode ? 'jiggle' : ''}" style="--idx:${idx};" data-mini-dlg="${dlg.id}" data-mini-cat="${cat.id}">
-            <div class="sc-dlg-tape"></div>
-            ${scState.cardJiggleMode ? `
-              <button class="sc-dlg-mini-del" data-del-dlg="${dlg.id}" data-del-dlg-cat="${cat.id}" title="删除对话">
-                <img src="./assets/delete_icon.png" alt="删除" />
-              </button>
-            ` : ''}
-
-            ${isEditingThis ? `
-              <input class="sc-field" id="sc-mini-partner-input" value="${escapeHtml(dlg.partnerText)}" placeholder="对方台词" />
-              <input class="sc-field" id="sc-mini-user-input" value="${escapeHtml(dlg.userReply)}" placeholder="你的回应" />
-              <div style="display:flex;justify-content:flex-end;gap:6px;">
-                <button class="vintage-btn" id="sc-mini-save-btn" style="padding:4px 10px;font-size:11px;">保存</button>
-              </div>
-            ` : `
-              <div class="sc-dlg-tri-row">
-                <img class="sc-dlg-tri-icon" src="./assets/三角形.png" alt="" />
-                <span>${escapeHtml(truncate(dlg.partnerText, 44))}</span>
-              </div>
-              <div class="sc-dlg-tri-row" style="margin-bottom:0;justify-content:space-between;color:#8D866E;">
-                <span>${escapeHtml(truncate(dlg.userReply, 40))}</span>
-                <img class="sc-dlg-tri-icon" src="./assets/三角形.png" style="transform:rotate(180deg);" alt="" />
-              </div>
-            `}
+      ${cat.dialogues.map((dlg, idx) => `
+        <div class="sc-dlg-mini-card ${scState.cardJiggleMode ? 'jiggle' : ''}" style="--idx:${idx};" data-mini-dlg="${dlg.id}" data-mini-cat="${cat.id}">
+          <div class="sc-dlg-tape"></div>
+          ${scState.cardJiggleMode ? `
+            <button class="sc-dlg-mini-del" data-del-dlg="${dlg.id}" data-del-dlg-cat="${cat.id}" title="删除对话">
+              <img src="./assets/delete_icon.png" alt="删除" />
+            </button>
+          ` : ''}
+          <div class="sc-dlg-tri-row">
+            <img class="sc-dlg-tri-icon" src="./assets/三角形.png" alt="" />
+            <span>${escapeHtml(truncate(dlg.partnerText, 44))}</span>
           </div>
-        `;
-      }).join('')}
+          <div class="sc-dlg-tri-row" style="margin-bottom:0;justify-content:space-between;color:#8D866E;">
+            <span>${escapeHtml(truncate(dlg.userReply, 40))}</span>
+            <img class="sc-dlg-tri-icon" src="./assets/三角形.png" style="transform:rotate(180deg);" alt="" />
+          </div>
+        </div>
+      `).join('')}
 
       <button class="sc-dlg-add-blank" id="sc-dlg-add-blank" style="--idx:${cat.dialogues.length};" data-add-cat="${cat.id}" title="新增一条对话">
         <span>+</span>
@@ -182,12 +261,80 @@ function renderHorizontalDialogues(cat) {
   `;
 }
 
+function renderNoteModal() {
+  const m = scState.noteModal;
+  if (m.step === 'extract') {
+    return `
+      <div class="sc-note-backdrop" id="sc-note-backdrop">
+        <div class="sc-note-modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:#2D5A4C;">提取词汇 / 短语到词汇库</span>
+            <button id="sc-note-skip-extract" class="ghost-btn" style="padding:4px 10px;font-size:11px;">跳过</button>
+          </div>
+          <p style="font-size:12px;color:#52525B;margin:0 0 8px;">已自动识别句子中的词组，点击选中或自定义输入，保存后将自动关联本句情景：</p>
+          <div class="sc-extract-chips">
+            ${m.candidates.map(c => `
+              <button class="sc-extract-chip ${m.selectedTerm === c ? 'active' : ''}" data-pick-cand="${escapeHtml(c)}">${escapeHtml(c)}</button>
+            `).join('')}
+          </div>
+          <div class="sc-note-field-head">
+            <span class="sc-note-field-label">保存词汇 / 短语</span>
+          </div>
+          <input class="sc-field" id="sc-extract-term" value="${escapeHtml(m.selectedTerm)}" placeholder="输入想保存的单词或短语..." />
+          <div class="sc-note-field-head">
+            <span class="sc-note-field-label">释义 / 翻译</span>
+          </div>
+          <input class="sc-field" id="sc-extract-meaning" value="${escapeHtml(m.meaning)}" placeholder="输入中文意思..." />
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:10px;">
+            <button class="vintage-btn" id="sc-extract-save-btn">加入词汇库并关联情景</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="sc-note-backdrop" id="sc-note-backdrop">
+      <div class="sc-note-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;">${m.dlgId ? '编辑对话便签' : '新建对话便签'}</span>
+          <button id="sc-note-cancel" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:#71717A;">✕</button>
+        </div>
+
+        <div class="sc-note-field-head">
+          <span class="sc-note-field-label">对方台词</span>
+          <div style="display:flex;gap:6px;">
+            <button class="sc-clip-btn" data-paste-target="sc-note-partner" title="粘贴">📋 粘贴</button>
+            <button class="sc-clip-btn" data-copy-target="sc-note-partner" title="复制">❐ 复制</button>
+          </div>
+        </div>
+        <textarea class="sc-note-textarea" id="sc-note-partner" placeholder="输入或粘贴对方说的话...">${escapeHtml(m.partnerText)}</textarea>
+
+        <div class="sc-note-field-head">
+          <span class="sc-note-field-label">我的回应</span>
+          <div style="display:flex;gap:6px;">
+            <button class="sc-clip-btn" data-paste-target="sc-note-user" title="粘贴">📋 粘贴</button>
+            <button class="sc-clip-btn" data-copy-target="sc-note-user" title="复制">❐ 复制</button>
+          </div>
+        </div>
+        <textarea class="sc-note-textarea" id="sc-note-user" placeholder="输入或粘贴你的地道回应...">${escapeHtml(m.userReply)}</textarea>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button class="ghost-btn" id="sc-note-cancel-2">取消</button>
+          <button class="vintage-btn" id="sc-note-save-btn">保存并识别词汇 →</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function bindHomeEvents(main, showToast) {
   const folderCard = document.getElementById('sc-folder-card');
   const searchInput = document.getElementById('sc-search-input');
+
   searchInput?.addEventListener('input', e => {
     scState.searchQuery = e.target.value;
-    renderHome(main, showToast);
+    preserveScrollRender(main, () => renderHome(main, showToast));
     const nextInput = document.getElementById('sc-search-input');
     if (nextInput) {
       nextInput.focus();
@@ -197,7 +344,21 @@ function bindHomeEvents(main, showToast) {
 
   document.getElementById('sc-search-clear')?.addEventListener('click', () => {
     scState.searchQuery = '';
-    renderHome(main, showToast);
+    preserveScrollRender(main, () => renderHome(main, showToast));
+  });
+
+  main.querySelectorAll('[data-search-dlg]').forEach(el => {
+    el.addEventListener('click', () => {
+      scState.selectedCatId = el.dataset.searchCat;
+      scState.selectedDlgId = el.dataset.searchDlg;
+      scState.view = 'detail';
+      scState.detailBlurred = true;
+      scState.deepMode = false;
+      scState.deepUserDraft = '';
+      scState.deepRevealRef = false;
+      markStudyStart();
+      renderScenario(main, { showToast });
+    });
   });
 
   document.getElementById('sc-open-edit-btn')?.addEventListener('click', () => {
@@ -206,6 +367,7 @@ function bindHomeEvents(main, showToast) {
     scState.longPressCatId = null;
     scState.cardJiggleMode = false;
     scState.swipedCatId = null;
+    scState.swipeDir = null;
     folderCard?.classList.add('is-expanded');
   });
 
@@ -217,11 +379,11 @@ function bindHomeEvents(main, showToast) {
     scState.longPressCatId = null;
     scState.cardJiggleMode = false;
     scState.editingCatId = null;
-    scState.editingDlgId = null;
     scState.swipedCatId = null;
+    scState.swipeDir = null;
     setTimeout(() => {
       if (!scState.editModalOpen && scState.view === 'home') {
-        renderHome(main, showToast);
+        preserveScrollRender(main, () => renderHome(main, showToast));
       }
     }, 560);
   });
@@ -233,16 +395,14 @@ function bindHomeEvents(main, showToast) {
     setTimeout(() => {
       scState.longPressCatId = null;
       scState.cardJiggleMode = false;
-      scState.editingDlgId = null;
-      renderHome(main, showToast);
+      preserveScrollRender(main, () => renderHome(main, showToast));
     }, 360);
   });
 
   document.getElementById('sc-toggle-jiggle-btn')?.addEventListener('click', () => {
     scState.cardJiggleMode = !scState.cardJiggleMode;
-    scState.editingDlgId = null;
     playMechTick(820, 0.02, 0.04);
-    renderHome(main, showToast);
+    preserveScrollRender(main, () => renderHome(main, showToast));
   });
 
   document.getElementById('sc-add-cat-btn')?.addEventListener('click', () => {
@@ -250,84 +410,72 @@ function bindHomeEvents(main, showToast) {
     state.scenarios.push({
       id: newId,
       title: 'New Scenario',
-      dialogues: [
-        {
-          id: `dlg_${Date.now()}`,
-          partnerName: 'Annie',
-          partnerText: 'How can I help you today?',
-          userReply: 'I would like to check if you have a table for two.',
-          history: []
-        }
-      ]
+      dialogues: []
     });
     saveState();
     scState.editingCatId = newId;
-    renderHome(main, showToast);
-    showToast('已新增场景类别，可直接修改名称');
+    preserveScrollRender(main, () => renderHome(main, showToast));
+    const inp = document.getElementById('sc-cat-rename-input');
+    inp?.focus();
+    inp?.select();
+    showToast('已新增场景类别，请修改题目');
   });
 
+  // Swipe Left (Trash) / Swipe Right (Edit Title Icon) + Double-click to expand dialogues
   main.querySelectorAll('.sc-swipe-foreground').forEach(fg => {
     const catId = fg.dataset.fgCat;
     let startX = 0;
-    let pressTimer = null;
-    let moved = false;
 
     fg.addEventListener('pointerdown', e => {
       if (!scState.editModalOpen || e.target.closest('input')) return;
       startX = e.clientX;
-      moved = false;
-      pressTimer = setTimeout(() => {
-        if (!moved) {
-          scState.longPressCatId = catId;
-          scState.swipedCatId = null;
-          scState.cardJiggleMode = false;
-          playMechTick(620, 0.03, 0.06);
-          renderHome(main, showToast);
-        }
-      }, 430);
     });
 
     fg.addEventListener('pointermove', e => {
-      if (!scState.editModalOpen) return;
+      if (!scState.editModalOpen || !startX) return;
       const dx = e.clientX - startX;
-      if (Math.abs(dx) > 10) {
-        moved = true;
-        clearTimeout(pressTimer);
-      }
       if (dx < -34) {
         scState.swipedCatId = catId;
+        scState.swipeDir = 'left';
+        fg.classList.remove('swiped-right');
         fg.classList.add('swiped');
-      } else if (dx > 24 && scState.swipedCatId === catId) {
-        scState.swipedCatId = null;
+      } else if (dx > 34) {
+        scState.swipedCatId = catId;
+        scState.swipeDir = 'right';
         fg.classList.remove('swiped');
+        fg.classList.add('swiped-right');
+      } else if (Math.abs(dx) < 12 && scState.swipedCatId === catId) {
+        scState.swipedCatId = null;
+        scState.swipeDir = null;
+        fg.classList.remove('swiped', 'swiped-right');
       }
     });
 
-    const cancelPress = () => clearTimeout(pressTimer);
-    fg.addEventListener('pointerup', cancelPress);
-    fg.addEventListener('pointercancel', cancelPress);
+    fg.addEventListener('pointerup', () => { startX = 0; });
+    fg.addEventListener('pointercancel', () => { startX = 0; });
   });
 
   main.querySelectorAll('.sc-png-cat-row').forEach(btn => {
+    const catId = btn.dataset.catId;
+    btn.addEventListener('dblclick', e => {
+      if (!scState.editModalOpen || e.target.closest('input')) return;
+      e.stopPropagation();
+      scState.longPressCatId = catId;
+      scState.swipedCatId = null;
+      scState.swipeDir = null;
+      scState.cardJiggleMode = false;
+      playMechTick(620, 0.03, 0.06);
+      preserveScrollRender(main, () => renderHome(main, showToast));
+    });
+
     btn.addEventListener('click', e => {
-      if (scState.editModalOpen) {
-        const renameEl = e.target.closest('[data-rename-cat]');
-        if (renameEl) {
-          e.stopPropagation();
-          scState.editingCatId = renameEl.dataset.renameCat;
-          renderHome(main, showToast);
-          const inp = document.getElementById('sc-cat-rename-input');
-          inp?.focus();
-          inp?.select();
-        }
-        return;
-      }
-      const cat = state.scenarios.find(c => c.id === btn.dataset.catId);
+      if (scState.editModalOpen) return;
+      const cat = state.scenarios.find(c => c.id === catId);
       if (!cat) return;
       if (!cat.dialogues.length) {
         scState.editModalOpen = true;
         scState.longPressCatId = cat.id;
-        renderHome(main, showToast);
+        preserveScrollRender(main, () => renderHome(main, showToast));
         return;
       }
       scState.selectedCatId = cat.id;
@@ -335,8 +483,24 @@ function bindHomeEvents(main, showToast) {
       scState.view = 'detail';
       scState.detailBlurred = true;
       scState.deepMode = false;
+      scState.deepUserDraft = '';
+      scState.deepRevealRef = false;
       scState.historyOpen = false;
+      markStudyStart();
       renderScenario(main, { showToast });
+    });
+  });
+
+  main.querySelectorAll('[data-edit-cat-title]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      scState.editingCatId = btn.dataset.editCatTitle;
+      scState.swipedCatId = null;
+      scState.swipeDir = null;
+      preserveScrollRender(main, () => renderHome(main, showToast));
+      const inp = document.getElementById('sc-cat-rename-input');
+      inp?.focus();
+      inp?.select();
     });
   });
 
@@ -350,7 +514,7 @@ function bindHomeEvents(main, showToast) {
         saveState();
       }
       scState.editingCatId = null;
-      renderHome(main, showToast);
+      preserveScrollRender(main, () => renderHome(main, showToast));
     };
     renameInput.addEventListener('blur', commitRename);
     renameInput.addEventListener('keydown', e => {
@@ -365,22 +529,35 @@ function bindHomeEvents(main, showToast) {
       state.scenarios = state.scenarios.filter(c => c.id !== catId);
       if (scState.longPressCatId === catId) scState.longPressCatId = null;
       scState.swipedCatId = null;
+      scState.swipeDir = null;
       saveState();
       playMechTick(500, 0.03, 0.05);
-      renderHome(main, showToast);
+      preserveScrollRender(main, () => renderHome(main, showToast));
       showToast('已删除场景类别');
     });
   });
 
   main.querySelectorAll('.sc-dlg-mini-card').forEach(cardEl => {
     cardEl.addEventListener('click', e => {
-      if (e.target.closest('[data-del-dlg]') || e.target.closest('input') || e.target.closest('#sc-mini-save-btn')) return;
+      if (e.target.closest('[data-del-dlg]')) return;
       const dlgId = cardEl.dataset.miniDlg;
       const catId = cardEl.dataset.miniCat;
 
       if (scState.cardJiggleMode) {
-        scState.editingDlgId = dlgId;
-        renderHome(main, showToast);
+        const cat = state.scenarios.find(c => c.id === catId);
+        const dlg = cat?.dialogues.find(d => d.id === dlgId);
+        if (dlg) {
+          scState.noteModal = {
+            catId, dlgId,
+            partnerText: dlg.partnerText,
+            userReply: dlg.userReply,
+            step: 'edit',
+            candidates: [],
+            selectedTerm: '',
+            meaning: ''
+          };
+          preserveScrollRender(main, () => renderHome(main, showToast));
+        }
       } else {
         scState.editModalOpen = false;
         scState.longPressCatId = null;
@@ -389,26 +566,13 @@ function bindHomeEvents(main, showToast) {
         scState.view = 'detail';
         scState.detailBlurred = true;
         scState.deepMode = false;
+        scState.deepUserDraft = '';
+        scState.deepRevealRef = false;
         scState.historyOpen = false;
+        markStudyStart();
         renderScenario(main, { showToast });
       }
     });
-  });
-
-  document.getElementById('sc-mini-save-btn')?.addEventListener('click', e => {
-    e.stopPropagation();
-    const cat = state.scenarios.find(c => c.id === scState.longPressCatId);
-    const dlg = cat?.dialogues.find(d => d.id === scState.editingDlgId);
-    if (dlg) {
-      const pVal = document.getElementById('sc-mini-partner-input')?.value.trim();
-      const uVal = document.getElementById('sc-mini-user-input')?.value.trim();
-      if (pVal) dlg.partnerText = pVal;
-      if (uVal) dlg.userReply = uVal;
-      saveState();
-      showToast('对话卡片已更新');
-    }
-    scState.editingDlgId = null;
-    renderHome(main, showToast);
   });
 
   main.querySelectorAll('[data-del-dlg]').forEach(btn => {
@@ -419,29 +583,147 @@ function bindHomeEvents(main, showToast) {
         cat.dialogues = cat.dialogues.filter(d => d.id !== btn.dataset.delDlg);
         saveState();
         playMechTick(500, 0.03, 0.05);
-        renderHome(main, showToast);
+        preserveScrollRender(main, () => renderHome(main, showToast));
         showToast('已删除该条对话');
       }
     });
   });
 
+  // Add new blank dialogue note -> open zoomed note editor with NO default text
   document.getElementById('sc-dlg-add-blank')?.addEventListener('click', e => {
-    const cat = state.scenarios.find(c => c.id === e.currentTarget.dataset.addCat);
-    if (!cat) return;
-    const newDlgId = `dlg_${Date.now()}`;
-    cat.dialogues.push({
-      id: newDlgId,
-      partnerName: 'Annie',
-      partnerText: 'Excuse me, is this seat taken?',
-      userReply: 'No, not at all. Please go ahead!',
-      history: []
-    });
-    saveState();
-    scState.cardJiggleMode = true;
-    scState.editingDlgId = newDlgId;
-    renderHome(main, showToast);
-    showToast('已添加新对话便签');
+    const catId = e.currentTarget.dataset.addCat;
+    scState.noteModal = {
+      catId,
+      dlgId: null,
+      partnerText: '',
+      userReply: '',
+      step: 'edit',
+      candidates: [],
+      selectedTerm: '',
+      meaning: ''
+    };
+    preserveScrollRender(main, () => renderHome(main, showToast));
   });
+
+  // Zoomed Note Modal Events
+  if (scState.noteModal) {
+    const closeModal = () => {
+      scState.noteModal = null;
+      preserveScrollRender(main, () => renderHome(main, showToast));
+    };
+
+    document.getElementById('sc-note-cancel')?.addEventListener('click', closeModal);
+    document.getElementById('sc-note-cancel-2')?.addEventListener('click', closeModal);
+    document.getElementById('sc-note-skip-extract')?.addEventListener('click', closeModal);
+
+    main.querySelectorAll('[data-paste-target]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const targetEl = document.getElementById(btn.dataset.pasteTarget);
+        if (!targetEl) return;
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            targetEl.value = targetEl.value ? `${targetEl.value}\n${text}` : text;
+            showToast('已从剪贴板粘贴');
+          }
+        } catch {
+          showToast('请长按输入框直接粘贴');
+        }
+      });
+    });
+
+    main.querySelectorAll('[data-copy-target]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetEl = document.getElementById(btn.dataset.copyTarget);
+        if (!targetEl?.value) return;
+        navigator.clipboard?.writeText(targetEl.value).catch(() => {});
+        showToast('已复制到剪贴板');
+      });
+    });
+
+    document.getElementById('sc-note-save-btn')?.addEventListener('click', () => {
+      const pVal = document.getElementById('sc-note-partner')?.value.trim() || '';
+      const uVal = document.getElementById('sc-note-user')?.value.trim() || '';
+      if (!pVal && !uVal) {
+        showToast('请先输入对话内容');
+        return;
+      }
+      const cat = state.scenarios.find(c => c.id === scState.noteModal.catId);
+      if (!cat) return;
+
+      if (scState.noteModal.dlgId) {
+        const dlg = cat.dialogues.find(d => d.id === scState.noteModal.dlgId);
+        if (dlg) {
+          dlg.partnerText = pVal;
+          dlg.userReply = uVal;
+        }
+      } else {
+        cat.dialogues.push({
+          id: `dlg_${Date.now()}`,
+          partnerName: 'Annie',
+          partnerText: pVal,
+          userReply: uVal,
+          history: []
+        });
+      }
+      saveState();
+      playMechTick(780, 0.025, 0.05);
+
+      const candidates = extractCandidatePhrases(uVal || pVal);
+      scState.noteModal = {
+        ...scState.noteModal,
+        partnerText: pVal,
+        userReply: uVal,
+        step: 'extract',
+        candidates,
+        selectedTerm: candidates[0] || '',
+        meaning: ''
+      };
+      preserveScrollRender(main, () => renderHome(main, showToast));
+    });
+
+    main.querySelectorAll('[data-pick-cand]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        scState.noteModal.selectedTerm = chip.dataset.pickCand;
+        const inp = document.getElementById('sc-extract-term');
+        if (inp) inp.value = scState.noteModal.selectedTerm;
+        main.querySelectorAll('[data-pick-cand]').forEach(c => c.classList.toggle('active', c === chip));
+      });
+    });
+
+    document.getElementById('sc-extract-save-btn')?.addEventListener('click', () => {
+      const term = document.getElementById('sc-extract-term')?.value.trim() || '';
+      const meaning = document.getElementById('sc-extract-meaning')?.value.trim() || '';
+      if (!term || !meaning) {
+        showToast('请填写要保存的词汇/短语及释义');
+        return;
+      }
+      const cat = state.scenarios.find(c => c.id === scState.noteModal.catId);
+      const sentenceRef = scState.noteModal.userReply || scState.noteModal.partnerText;
+      const newVocab = {
+        id: `vb_${Date.now()}`,
+        category: term.includes(' ') ? 'Phrases' : 'Words',
+        term,
+        reading: '',
+        speechLang: state.language === 'ja' ? 'ja-JP' : state.language === 'ko' ? 'ko-KR' : 'en-US',
+        meaning,
+        relatedDialogue: `${cat?.title || '情景便签'} · "${sentenceRef}"`,
+        example: sentenceRef,
+        note: '来自情景便签提取',
+        collectibleType: 'camera',
+        imageDataUrl: '',
+        reviewCount: 0
+      };
+      state.vocabItems.unshift(newVocab);
+      state.newestVocabId = newVocab.id;
+      saveState();
+      recordActivity('save_word', `情景提取词汇 · ${term}`);
+      playMechTick(840, 0.025, 0.05);
+      scState.noteModal = null;
+      preserveScrollRender(main, () => renderHome(main, showToast));
+      showToast('已加入词汇库并关联情景句子');
+    });
+  }
 }
 
 function renderDetail(main, showToast) {
@@ -480,10 +762,17 @@ function renderDetail(main, showToast) {
             <div class="sc-user-bubble" id="sc-user-bubble">
               ${scState.detailEditing
                 ? `<textarea class="sc-field" id="sc-edit-user" style="margin-bottom:0;">${escapeHtml(dlg.userReply)}</textarea>`
-                : `
+                : (scState.deepMode ? `
+                  <textarea class="sc-user-typing-input" id="sc-deep-user-typing" placeholder="先试着直接打字写出你的回答...">${escapeHtml(scState.deepUserDraft)}</textarea>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+                    <button class="ghost-btn" id="sc-deep-reveal-btn" style="padding:3px 9px;font-size:10.5px;">${scState.deepRevealRef ? '隐藏参考' : '核对参考回答'}</button>
+                    <span style="font-family:var(--font-mono);font-size:10px;color:rgba(39,39,42,0.5);">TYPING MODE</span>
+                  </div>
+                  ${scState.deepRevealRef ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(39,39,42,0.2);font-size:13px;color:#3F3A28;">${escapeHtml(dlg.userReply)}</div>` : ''}
+                ` : `
                   <div class="sc-user-text ${scState.detailBlurred ? 'blurred' : ''}">${escapeHtml(dlg.userReply)}</div>
                   <div class="sc-blur-hint">${scState.detailBlurred ? '轻点揭晓参考回答' : '轻点收起模糊 · 再次朗读'}</div>
-                `}
+                `)}
             </div>
           </div>
 
@@ -546,28 +835,44 @@ function renderDetail(main, showToast) {
     if (!scState.detailEditing) speakPhrase(dlg.partnerText, 'en-US', showToast);
   });
 
-  document.getElementById('sc-user-bubble').addEventListener('click', () => {
-    if (scState.detailEditing) return;
-    if (scState.detailBlurred) {
-      scState.detailBlurred = false;
+  if (scState.deepMode) {
+    const typingEl = document.getElementById('sc-deep-user-typing');
+    typingEl?.addEventListener('input', () => {
+      scState.deepUserDraft = typingEl.value;
+    });
+    document.getElementById('sc-deep-reveal-btn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      scState.deepRevealRef = !scState.deepRevealRef;
       renderDetail(main, showToast);
-    } else {
-      speakPhrase(dlg.userReply, 'en-US', showToast);
-    }
-  });
+    });
+  } else {
+    document.getElementById('sc-user-bubble').addEventListener('click', () => {
+      if (scState.detailEditing) return;
+      if (scState.detailBlurred) {
+        scState.detailBlurred = false;
+        renderDetail(main, showToast);
+      } else {
+        speakPhrase(dlg.userReply, 'en-US', showToast);
+      }
+    });
+  }
 
   document.getElementById('sc-prev-dlg')?.addEventListener('click', () => {
     const prev = (dlgIdx - 1 + cat.dialogues.length) % cat.dialogues.length;
     scState.selectedDlgId = cat.dialogues[prev].id;
     scState.detailBlurred = true;
+    scState.deepUserDraft = '';
+    scState.deepRevealRef = false;
     renderDetail(main, showToast);
   });
 
   document.getElementById('sc-next-dlg')?.addEventListener('click', () => {
-    recordActivity('scenario_answer', `情景对话练习 · ${cat.title}`, 5);
+    recordActivity('scenario_answer', `情景对话练习 · ${cat.title}`);
     const next = (dlgIdx + 1) % cat.dialogues.length;
     scState.selectedDlgId = cat.dialogues[next].id;
     scState.detailBlurred = true;
+    scState.deepUserDraft = '';
+    scState.deepRevealRef = false;
     renderDetail(main, showToast);
     showToast('已完成本句练习（计入今日打卡）');
   });
@@ -605,7 +910,8 @@ function renderDetail(main, showToast) {
   });
 
   document.getElementById('sc-copy-ai-btn')?.addEventListener('click', () => {
-    const promptText = `场景：${cat.title}\n对方(${dlg.partnerName || 'Annie'})：${dlg.partnerText}\n参考回答：${dlg.userReply}\n请用温和自然的口吻帮我检查我的回答是否地道，并给出1条更自然的小建议。`;
+    const myDraft = scState.deepUserDraft.trim() || dlg.userReply;
+    const promptText = `场景：${cat.title}\n对方(${dlg.partnerName || 'Annie'})：${dlg.partnerText}\n我的回答：${myDraft}\n参考回答：${dlg.userReply}\n请帮我检查我的回答是否地道，并给出1条更自然的小建议。`;
     navigator.clipboard?.writeText(promptText).catch(() => {});
     showToast('已复制提问模板，可粘贴给 AI');
   });
@@ -618,10 +924,12 @@ function renderDetail(main, showToast) {
     }
     const today = new Date().toISOString().slice(0, 10);
     dlg.history = dlg.history || [];
-    dlg.history.push({ date: today, answer: dlg.userReply, score: 92, os: feedback });
-    recordActivity('scenario_answer', `深度测试 · ${cat.title}`, 6);
+    dlg.history.push({ date: today, answer: scState.deepUserDraft.trim() || dlg.userReply, score: 92, os: feedback });
+    recordActivity('scenario_answer', `深度测试 · ${cat.title}`);
     saveState();
     scState.deepMode = false;
+    scState.deepUserDraft = '';
+    scState.deepRevealRef = false;
     scState.historyOpen = true;
     renderDetail(main, showToast);
     showToast('已保存反馈并计入今日打卡');
