@@ -1,17 +1,56 @@
-import { state } from '../store.js';
+import { state, saveState, getValidTodayActivities } from '../store.js';
 import { playMechTick } from '../audio.js';
+
+export function shouldShowWelcome() {
+  const today = new Date().toISOString().slice(0, 10);
+  const vocabUp = state.vocabItems.length > (state.lastSeenVocabCount || 0);
+  const sessionsUp = state.checkinStats.totalSessions > (state.lastSeenSessions || 0);
+  return state.lastWelcomeDate !== today || vocabUp || sessionsUp;
+}
+
+function buildContextMessage() {
+  const dialogueCount = state.scenarios.reduce((sum, c) => sum + (c.dialogues?.length || 0), 0);
+  const vocabCount = state.vocabItems.length;
+  const sessions = state.checkinStats.totalSessions;
+  const todayActs = getValidTodayActivities().length;
+  const vocabDelta = vocabCount - (state.lastSeenVocabCount || vocabCount);
+  const sessionsDelta = sessions - (state.lastSeenSessions || sessions);
+
+  if (sessionsDelta > 0) {
+    return {
+      titleText: `${state.nickname}，连续打卡新成就！`,
+      bodyText: `累计打卡已推进到 ${sessions} 天\n柜中已珍藏 ${vocabCount} 件标本，情景库 ${dialogueCount} 条对话\n继续保持今天的节奏吧`
+    };
+  }
+  if (vocabDelta > 0) {
+    return {
+      titleText: `新增 ${vocabDelta} 件语言标本`,
+      bodyText: `你的收藏柜已拥有 ${vocabCount} 个卡片\n累计完成 ${sessions} 天打卡，待复习内容已备好\n去看看下一个随机任务吧`
+    };
+  }
+  if (todayActs > 0) {
+    return {
+      titleText: `${state.nickname}，今天状态很稳`,
+      bodyText: `今日已完成 ${todayActs} 项真实练习\n共 ${vocabCount} 个收藏卡片 · 累计打卡 ${sessions} 天\n要不要再顺手复习一张？`
+    };
+  }
+  return {
+    titleText: `${state.nickname}，欢迎回到 Nene`,
+    bodyText: `第一步已经点亮啦\n情景库 ${dialogueCount} 条对话 · 收藏柜 ${vocabCount} 个标本\n累计打卡 ${sessions} 天，看看今天的小任务吧`
+  };
+}
 
 export function showWelcomeOverlay({ onGoSecondTask, onClose }) {
   const overlay = document.getElementById('wl-overlay');
   if (!overlay) return;
   overlay.classList.remove('hidden');
 
-  const dialogueCount = state.scenarios.reduce((sum, c) => sum + (c.dialogues?.length || 0), 0);
-  const vocabCount = state.vocabItems.length;
-  const sessions = state.checkinStats.totalSessions;
-
-  const titleText = `${state.nickname}, 你竟然回来了`;
-  const bodyText = `那第一步已经完成咯\n你上次做了 ${dialogueCount} 次对话，添加了 ${vocabCount} 个卡片\n目前累计打卡 ${sessions} 天。\n看看今天随机任务是什么吧`;
+  const today = new Date().toISOString().slice(0, 10);
+  const { titleText, bodyText } = buildContextMessage();
+  state.lastWelcomeDate = today;
+  state.lastSeenVocabCount = state.vocabItems.length;
+  state.lastSeenSessions = state.checkinStats.totalSessions;
+  saveState();
 
   overlay.innerHTML = `
     <div class="wl-card-box" id="wl-card-box">
@@ -131,6 +170,14 @@ export function showWelcomeOverlay({ onGoSecondTask, onClose }) {
       </svg>
 
       <div class="wl-badge">1</div>
+      <div class="wl-quest-line" aria-hidden="true">
+        <div class="wl-quest-rail"></div>
+        <div class="wl-quest-node n2">2</div>
+        <div class="wl-quest-rail"></div>
+        <div class="wl-quest-node n3">3</div>
+        <div class="wl-quest-rail"></div>
+        <div class="wl-quest-node n4">4</div>
+      </div>
 
       <svg class="wl-star1" viewBox="0 0 42 41" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M10.1531 2.02418C10.0634 0.272218 12.1944 -0.660625 13.5362 0.543281L24.0048 9.93623C24.4151 10.3044 24.9581 10.4981 25.5084 10.4726L39.6929 9.81574C41.5373 9.73033 42.5849 11.8933 41.3174 13.1701L31.5702 22.9891C31.192 23.3701 30.9938 23.8881 31.0212 24.4239L31.7215 38.0928C31.8113 39.8448 29.6802 40.7776 28.3384 39.5737L17.8698 30.1808C17.4595 29.8126 16.9166 29.6189 16.3662 29.6444L2.18171 30.3013C0.337327 30.3867 -0.710219 28.2237 0.557197 26.9469L10.3045 17.1279C10.6827 16.7469 10.8809 16.2289 10.8534 15.6931L10.1531 2.02418Z" fill="url(#paint0_linear_317_1573)"/>
@@ -212,10 +259,20 @@ export function showWelcomeOverlay({ onGoSecondTask, onClose }) {
   }
 
   // 3. 用户点击 -> 开始打正文，打完显示「去做第二个任务」
+  function emphasizeNumbers(el) {
+    const escaped = el.textContent
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    el.innerHTML = escaped.replace(/(\d+)/g, '<span class="wl-num-pop">$1</span>');
+  }
+
   function startBody() {
     tapHint.classList.remove('visible');
     playMechTick(760, 0.02, 0.04);
     typeWriter(bodyText, bodyBox, () => {
+      emphasizeNumbers(titleBox);
+      emphasizeNumbers(bodyBox);
       ctaRow.classList.add('visible');
     });
   }
